@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+  <meta name="theme-color" content="#0b0714" />
+  <meta name="description" content="SUNSET CITY — an original open-world neon crime sandbox. Drive, shoot, hustle, survive the night." />
+  <title>SUNSET CITY — A Neon Crime Saga</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23ff3d81'/%3E%3Cstop offset='1' stop-color='%23ffb347'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='14' fill='%230b0714'/%3E%3Ccircle cx='32' cy='30' r='15' fill='url(%23g)'/%3E%3Crect x='8' y='44' width='48' height='4' rx='2' fill='%2337f5d4'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div id="app">
+    <canvas id="game" aria-label="SUNSET CITY game world"></canvas>
+
+    <div id="grade"></div>
+    <div id="vignette"></div>
+    <div id="grain"></div>
+    <div id="damage-vignette"></div>
+    <div id="wanted-flash"></div>
+    <div id="cine-bars"><div class="cine top"></div><div class="cine bottom"></div></div>
+
+    <!-- ======================= HUD ======================= -->
+    <div id="hud" class="hidden" aria-live="off">
+      <div class="hud-tl">
+        <div id="district" class="chip">SUNSET BAY</div>
+        <div id="clock" class="clock">18:20</div>
+        <div id="mission-panel" class="mission-panel hidden">
+          <div class="mission-kicker" id="mission-label">MISSION</div>
+          <div class="mission-title" id="mission-title"></div>
+          <div class="mission-objective" id="mission-objective"></div>
+          <div class="mission-timer hidden" id="mission-timer"></div>
+        </div>
+      </div>
+
+      <div class="hud-tr">
+        <div class="cash-row">
+          <div id="cash">$500</div>
+          <div id="collectibles" class="collectibles hidden"><span class="tape-icon"></span><span id="collectible-count">0/10</span></div>
+        </div>
+        <div id="wanted" class="wanted" aria-label="wanted level">
+          <span class="star"></span><span class="star"></span><span class="star"></span><span class="star"></span><span class="star"></span>
+        </div>
+        <div id="wanted-timer" class="wanted-timer hidden"></div>
+      </div>
+
+      <div class="hud-bl">
+        <div class="vitals">
+          <div class="vital health"><span class="vital-label">HP</span><div class="vital-track"><i id="health-fill"></i></div><b id="health-num">100</b></div>
+          <div class="vital armor"><span class="vital-label">AR</span><div class="vital-track"><i id="armor-fill"></i></div><b id="armor-num">0</b></div>
+        </div>
+        <div id="minimap-wrap">
+          <canvas id="minimap" width="320" height="320"></canvas>
+          <div id="minimap-ring"></div>
+          <div id="minimap-north">N</div>
+          <div id="minimap-label">SUNSET BAY</div>
+        </div>
+      </div>
+
+      <div class="hud-br">
+        <div id="speedo" class="speedo hidden">
+          <div class="speed-readout"><span id="speed-val">0</span><span class="speed-unit">MPH</span></div>
+          <div id="vehicle-name">VAPID STALLION</div>
+          <div class="speed-bar"><i id="speed-fill"></i></div>
+        </div>
+        <div id="weapon-panel" class="weapon-panel">
+          <div class="weapon-meta">
+            <div id="weapon-type" class="weapon-type">SIDEARM</div>
+            <div id="weapon-name">PISTOL</div>
+          </div>
+          <div class="ammo"><span id="ammo-mag">12</span><span class="ammo-sep">/</span><span id="ammo-reserve">48</span></div>
+          <div class="weapon-slots"><span data-slot="1">1</span><span data-slot="2">2</span><span data-slot="3">3</span></div>
+        </div>
+      </div>
+
+      <div id="reticle" class="reticle hidden">
+        <span class="reticle-dot"></span>
+        <span class="reticle-bracket tl"></span><span class="reticle-bracket tr"></span>
+        <span class="reticle-bracket bl"></span><span class="reticle-bracket br"></span>
+      </div>
+      <div id="hitmarker" class="hitmarker hidden"></div>
+
+      <div id="prompt" class="prompt hidden">
+        <kbd id="prompt-key">F</kbd><span id="prompt-text">Enter vehicle</span>
+      </div>
+
+      <div id="subtitle" class="subtitle hidden">
+        <div id="subtitle-speaker" class="subtitle-speaker"></div>
+        <div id="subtitle-text" class="subtitle-text"></div>
+      </div>
+
+      <div id="notifications" class="notifications"></div>
+
+      <div id="banner" class="banner hidden">
+        <div class="banner-kicker" id="banner-kicker">MISSION PASSED</div>
+        <div class="banner-title" id="banner-title">FIRST LIGHT</div>
+        <div class="banner-sub" id="banner-sub">$300</div>
+      </div>
+
+      <div id="activity" class="activity hidden">
+        <div class="activity-kicker" id="activity-kicker">SIDE JOB</div>
+        <div class="activity-title" id="activity-title">NEON TAPE HUNT</div>
+        <div class="activity-desc" id="activity-desc">Find 10 mixtapes hidden across the city.</div>
+      </div>
+    </div>
+
+    <!-- ======================= CLICK / POINTER LOCK ======================= -->
+    <div id="click-overlay" class="click-overlay hidden">
+      <div class="click-inner">
+        <div class="click-title">SUNSET CITY</div>
+        <div class="click-sub">Click to play</div>
+        <div class="click-hint">Mouse — look &nbsp;·&nbsp; WASD — move &nbsp;·&nbsp; F — vehicle &nbsp;·&nbsp; Esc — pause</div>
+      </div>
+    </div>
+
+    <!-- ======================= LOADING ======================= -->
+    <section id="load-screen" class="screen load-screen">
+      <div class="load-sky"></div>
+      <div class="load-inner">
+        <div class="brand">
+          <div class="brand-top">SUNSET</div>
+          <div class="brand-bottom">CITY</div>
+          <div class="brand-sub">A NEON CRIME SAGA</div>
+        </div>
+        <div class="loadbar-wrap">
+          <div class="loadbar"><i id="load-bar"></i></div>
+          <div class="loadbar-meta"><span id="load-status">ENTERING THE CITY…</span><span id="load-pct">0%</span></div>
+        </div>
+        <div class="load-tip-wrap">
+          <span class="tip-label">TIP</span>
+          <span id="load-tip">Press F next to a car to steal it. The city is yours — if you can keep it.</span>
+        </div>
+        <div class="load-legal">An original work of fiction. Any resemblance to places, people or events is coincidental.<br/>No copyrighted game assets are used. © 2026 Sunset City.</div>
+      </div>
+    </section>
+
+    <!-- ======================= TITLE ======================= -->
+    <section id="title-screen" class="screen title-screen hidden">
+      <div class="title-inner">
+        <div class="brand title-brand">
+          <div class="brand-top">SUNSET</div>
+          <div class="brand-bottom">CITY</div>
+          <div class="brand-sub">A NEON CRIME SAGA</div>
+        </div>
+        <nav class="menu" aria-label="Main menu">
+          <button id="btn-continue" class="menu-btn accent hidden" data-action="continue">
+            <span class="menu-num">01</span><span class="menu-label">CONTINUE</span><span class="menu-hint" id="continue-hint"></span>
+          </button>
+          <button id="btn-new" class="menu-btn" data-action="new"><span class="menu-num">02</span><span class="menu-label">NEW GAME</span></button>
+          <button id="btn-settings" class="menu-btn" data-action="settings"><span class="menu-num">03</span><span class="menu-label">SETTINGS</span></button>
+          <button id="btn-controls" class="menu-btn" data-action="controls"><span class="menu-num">04</span><span class="menu-label">CONTROLS</span></button>
+          <button id="btn-credits" class="menu-btn" data-action="credits"><span class="menu-num">05</span><span class="menu-label">CREDITS</span></button>
+        </nav>
+        <div class="title-foot">
+          <span id="title-version">v1.0</span>
+          <span class="title-warn">MATURE 17+ · VIOLENCE · STRONG LANGUAGE · DRUG REFERENCES</span>
+        </div>
+        <div class="title-tagline">THE SUN GOES DOWN. THE CITY DOESN'T.</div>
+      </div>
+    </section>
+
+    <!-- ======================= PAUSE ======================= -->
+    <section id="pause-screen" class="screen pause-screen hidden">
+      <div class="pause-inner">
+        <div class="screen-title">PAUSED</div>
+        <div class="screen-sub" id="pause-sub">SUNSET CITY</div>
+        <nav class="menu compact">
+          <button id="btn-resume" class="menu-btn" data-action="resume"><span class="menu-label">RESUME</span></button>
+          <button id="btn-pause-settings" class="menu-btn" data-action="settings"><span class="menu-label">SETTINGS</span></button>
+          <button id="btn-pause-controls" class="menu-btn" data-action="controls"><span class="menu-label">CONTROLS</span></button>
+          <button id="btn-save" class="menu-btn" data-action="save"><span class="menu-label">SAVE GAME</span></button>
+          <button id="btn-quit" class="menu-btn danger" data-action="quit"><span class="menu-label">QUIT TO TITLE</span></button>
+        </nav>
+        <div class="pause-stats" id="pause-stats"></div>
+      </div>
+    </section>
+
+    <!-- ======================= SETTINGS ======================= -->
+    <section id="settings-screen" class="screen panel-screen hidden">
+      <div class="panel-inner">
+        <div class="screen-title">SETTINGS</div>
+        <div class="settings-grid">
+          <label class="set-row"><span>Master volume</span><input id="set-master" type="range" min="0" max="100" step="1" value="80"><b id="set-master-val">80</b></label>
+          <label class="set-row"><span>Music volume</span><input id="set-music" type="range" min="0" max="100" step="1" value="55"><b id="set-music-val">55</b></label>
+          <label class="set-row"><span>SFX volume</span><input id="set-sfx" type="range" min="0" max="100" step="1" value="85"><b id="set-sfx-val">85</b></label>
+          <label class="set-row"><span>Mouse sensitivity</span><input id="set-sensitivity" type="range" min="0.2" max="3" step="0.05" value="1"><b id="set-sensitivity-val">1.00</b></label>
+          <label class="set-row"><span>Field of view</span><input id="set-fov" type="range" min="60" max="105" step="1" value="76"><b id="set-fov-val">76</b></label>
+          <label class="set-row"><span>Quality</span><select id="set-quality">
+            <option value="low">Low</option><option value="medium">Medium</option><option value="high" selected>High</option><option value="ultra">Ultra</option>
+          </select><b></b></label>
+          <label class="set-row toggle"><span>Invert mouse Y</span><input id="set-invert" type="checkbox"><b></b></label>
+          <label class="set-row toggle"><span>Show FPS</span><input id="set-fps" type="checkbox"><b></b></label>
+          <label class="set-row toggle"><span>Subtitles</span><input id="set-subtitles" type="checkbox" checked><b></b></label>
+          <label class="set-row toggle"><span>Camera shake</span><input id="set-shake" type="checkbox" checked><b></b></label>
+        </div>
+        <div class="panel-actions"><button id="btn-settings-back" class="btn-back" data-action="back">BACK</button></div>
+      </div>
+    </section>
+
+    <!-- ======================= CONTROLS ======================= -->
+    <section id="controls-screen" class="screen panel-screen hidden">
+      <div class="panel-inner wide">
+        <div class="screen-title">CONTROLS</div>
+        <div class="controls-grid">
+          <div class="controls-col">
+            <div class="controls-head">ON FOOT</div>
+            <div class="ctrl"><kbd>W A S D</kbd><span>Move</span></div>
+            <div class="ctrl"><kbd>Shift</kbd><span>Sprint</span></div>
+            <div class="ctrl"><kbd>Space</kbd><span>Jump</span></div>
+            <div class="ctrl"><kbd>C</kbd><span>Crouch</span></div>
+            <div class="ctrl"><kbd>Mouse</kbd><span>Look</span></div>
+            <div class="ctrl"><kbd>RMB</kbd><span>Aim weapon</span></div>
+            <div class="ctrl"><kbd>LMB</kbd><span>Fire</span></div>
+            <div class="ctrl"><kbd>R</kbd><span>Reload</span></div>
+            <div class="ctrl"><kbd>1 2 3</kbd><span>Switch weapon</span></div>
+            <div class="ctrl"><kbd>F</kbd><span>Enter / steal vehicle</span></div>
+            <div class="ctrl"><kbd>E</kbd><span>Interact</span></div>
+          </div>
+          <div class="controls-col">
+            <div class="controls-head">DRIVING</div>
+            <div class="ctrl"><kbd>W / S</kbd><span>Throttle / brake</span></div>
+            <div class="ctrl"><kbd>A / D</kbd><span>Steer</span></div>
+            <div class="ctrl"><kbd>Space</kbd><span>Handbrake</span></div>
+            <div class="ctrl"><kbd>Shift</kbd><span>Boost</span></div>
+            <div class="ctrl"><kbd>H</kbd><span>Headlights</span></div>
+            <div class="ctrl"><kbd>V</kbd><span>Horn</span></div>
+            <div class="ctrl"><kbd>F</kbd><span>Exit vehicle</span></div>
+            <div class="ctrl"><kbd>LMB</kbd><span>Drive-by fire</span></div>
+            <div class="controls-head second">GENERAL</div>
+            <div class="ctrl"><kbd>Esc</kbd><span>Pause</span></div>
+            <div class="ctrl"><kbd>M / Tab</kbd><span>City map</span></div>
+            <div class="ctrl"><kbd>P</kbd><span>Photo mode</span></div>
+          </div>
+        </div>
+        <div class="panel-actions"><button id="btn-controls-back" class="btn-back" data-action="back">BACK</button></div>
+      </div>
+    </section>
+
+    <!-- ======================= CREDITS ======================= -->
+    <section id="credits-screen" class="screen panel-screen hidden">
+      <div class="panel-inner">
+        <div class="screen-title">CREDITS</div>
+        <div class="credits-body">
+          <p class="credits-head">SUNSET CITY</p>
+          <p>An original open-world crime sandbox built with Three.js and a lot of neon.</p>
+          <p class="credits-small">Design, code, world &amp; sound — generated for this project.<br/>All characters, brands, vehicles and events are fictional.<br/>This is a fan-style homage to the open-world genre, not affiliated with any publisher.</p>
+          <p class="credits-small">Built with <b>Three.js</b> · Web Audio API · Canvas 2D<br/>No third-party art or audio assets.</p>
+          <p class="credits-thanks">Thanks for playing. Tip your bartender.</p>
+        </div>
+        <div class="panel-actions"><button id="btn-credits-back" class="btn-back" data-action="back">BACK</button></div>
+      </div>
+    </section>
+
+    <!-- ======================= MAP ======================= -->
+    <section id="map-screen" class="screen map-screen hidden">
+      <div class="map-top"><span class="map-title">SUNSET CITY</span><span class="map-hint">M / ESC — CLOSE</span></div>
+      <div class="map-frame"><canvas id="map-canvas" width="1000" height="1000"></canvas></div>
+      <div class="map-legend" id="map-legend"></div>
+    </section>
+
+    <!-- ======================= DEATH ======================= -->
+    <section id="death-screen" class="screen death-screen hidden">
+      <div class="death-inner">
+        <div id="death-title" class="death-title">WASTED</div>
+        <div id="death-sub" class="death-sub">THE CITY NEVER SLEEPS. YOU WILL.</div>
+        <button id="btn-respawn" class="btn-forward" data-action="respawn">RESPAWN</button>
+      </div>
+    </section>
+
+    <!-- ======================= PHOTO MODE ======================= -->
+    <div id="photo-mode" class="photo-mode hidden">
+      <div class="photo-hint">PHOTO MODE — WASD + mouse to frame · Space to hide UI · P to exit</div>
+    </div>
+
+    <!-- ======================= TOUCH ======================= -->
+    <div id="touch-ui" class="touch-ui hidden">
+      <div id="stick-move" class="stick"><div class="stick-knob"></div></div>
+      <div id="touch-look" class="touch-look"></div>
+      <button id="btn-touch-fire" class="touch-btn fire">FIRE</button>
+      <button id="btn-touch-aim" class="touch-btn small">AIM</button>
+      <button id="btn-touch-enter" class="touch-btn small">CAR</button>
+      <button id="btn-touch-sprint" class="touch-btn small">RUN</button>
+      <button id="btn-touch-jump" class="touch-btn small">JUMP</button>
+    </div>
+
+    <div id="fade" class="fade"></div>
+    <div id="fps" class="fps hidden">60 FPS</div>
+    <div id="toast-corner" class="toast-corner"></div>
+  </div>
+
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "./vendor/three.module.js"
+    }
+  }
+  </script>
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
