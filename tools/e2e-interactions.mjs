@@ -97,6 +97,12 @@ try {
   check('mixtape awards cash', tapeAfter.money >= tapeBefore.money + 100, `$${tapeBefore.money} -> $${tapeAfter.money}`);
 
   // ---- gun shop ----
+  await page.evaluate(() => {
+    const g = window.__SUNSET;
+    g.traffic.max = 0;
+    g.traffic.clear();
+    for (const p of [...g.peds.list]) p.dispose();
+  });
   const shopBefore = await page.evaluate(() => {
     const g = window.__SUNSET;
     g.debugAddMoney(2000);
@@ -105,24 +111,26 @@ try {
     return { money: g.money, smg: g.player.weapons.smg.owned };
   });
   await page.keyboard.press('KeyE');
-  await sleep(1200); // let real frames consume the key edge exactly once
+  await page.waitForFunction(() => window.__SUNSET?.player?.weapons?.smg?.owned === true, null, { timeout: 6000 }).catch(() => {});
+  await sleep(250);
   const shopAfter = await page.evaluate(() => ({ money: window.__SUNSET.money, smg: window.__SUNSET.player.weapons.smg.owned, weapon: window.__SUNSET.player.weaponId }));
   check('gun shop sells the SMG with E', shopAfter.smg && !shopBefore.smg, JSON.stringify(shopAfter));
-  check('gun shop charges cash', shopAfter.money <= shopBefore.money - 900 + 2000, `$${shopBefore.money} -> $${shopAfter.money}`);
+  check('gun shop charges cash', shopAfter.money === shopBefore.money - 900, `$${shopBefore.money} -> $${shopAfter.money}`);
   check('bought weapon becomes active', shopAfter.weapon === 'smg', shopAfter.weapon);
 
   // ---- hospital ----
+  await page.evaluate(() => { window.__SUNSET.debugTeleportTo('hospital'); window.__SUNSET.debugAdvance(0.3); });
+  await sleep(300);
   const hospBefore = await page.evaluate(() => {
     const g = window.__SUNSET;
     g.player.health = 40;
-    g.debugTeleportTo('hospital');
-    g.debugAdvance(0.6);
     return { health: g.player.health, money: g.money };
   });
   await page.keyboard.press('KeyE');
-  await sleep(1200);
+  await page.waitForFunction((money) => window.__SUNSET.money < money, hospBefore.money, { timeout: 6000 }).catch(() => {});
+  await sleep(250);
   const hospAfter = await page.evaluate(() => ({ health: window.__SUNSET.player.health, money: window.__SUNSET.money }));
-  check('hospital heals for cash', hospAfter.health > hospBefore.health && hospAfter.money < hospBefore.money, JSON.stringify(hospAfter));
+  check('hospital heals for cash', hospAfter.health > hospBefore.health && hospAfter.money < hospBefore.money, JSON.stringify({ hospBefore, hospAfter }));
 
   // ---- safehouse save ----
   await page.evaluate(() => { window.__SUNSET.debugTeleportTo('safehouse'); window.__SUNSET.debugAdvance(0.6); });

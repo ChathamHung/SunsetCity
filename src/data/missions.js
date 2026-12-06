@@ -153,6 +153,10 @@ export const LOADING_TIPS = [
   'The minimap rotates with you. The police on it do not wait.',
   'Every mission marker is a choice. Every choice has a wanted level attached.',
   'If the police helicopter shows up, you have officially made it.',
+  'Stuck? The pause menu has a CHEATS screen. No judgement.',
+  'Open the city map with M, scroll to zoom, and click anywhere to place a waypoint.',
+  'The gun shop keeps upgrading its stock: SMG, shotgun, carbine, sniper, grenade launcher.',
+  'Police stars are harder to shake now. Get real distance, then stay out of sight.',
 ];
 
 export const CHARACTERS = {

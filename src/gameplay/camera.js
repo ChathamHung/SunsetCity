@@ -194,10 +194,12 @@ export class ThirdPersonCamera {
     this.camera.lookAt(this.lookTarget);
     if (sr || recoilTilt) this.camera.rotateZ(sr + recoilTilt);
 
-    // fov: base + speed boost, aim zoom
+    // fov: base + speed boost, aim zoom / sniper scope
     const fovBase = settings.fov ?? 76;
     const speedZoom = vehicle ? clamp(speed / 55, 0, 1) * 5 : 0;
-    const fovWant = fovBase + speedZoom - this.aimBlend * (vehicle ? 6 : 15);
+    let aimZoom = vehicle ? 6 : 15;
+    if (!vehicle && player?.weapon?.scope && player.aiming) aimZoom = player.weapon.scopeZoom || 44;
+    const fovWant = Math.max(20, fovBase + speedZoom - this.aimBlend * aimZoom);
     this._fov = damp(this._fov, fovWant, 8, dt);
     this.engine.setFov(this._fov);
   }

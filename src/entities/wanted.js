@@ -23,9 +23,16 @@ const RESPONSE = {
   1: { cars: 1, foot: 0, heli: false },
   2: { cars: 2, foot: 1, heli: false },
   3: { cars: 3, foot: 3, heli: false },
-  4: { cars: 3, foot: 4, heli: true },
-  5: { cars: 4, foot: 6, heli: true },
+  4: { cars: 4, foot: 4, heli: true },
+  5: { cars: 5, foot: 6, heli: true },
 };
+
+// Losing the cops is deliberately hard: you must genuinely break away and stay hidden.
+const EVADE_DISTANCE = 92;       // must be this far from every officer/cruiser
+const EVADE_HOLD_TIME = 9;       // seconds continuously hidden before stars begin to cool
+const EVADE_DECAY_RATE = 0.55;   // heat per second while evading
+const STAR_SEARCH_WINDOW = 5;    // minimum seconds between each star drop (see update())
+const MAX_HEAT = 26;
 
 export class WantedSystem {
   constructor(game) {
@@ -38,12 +45,15 @@ export class WantedSystem {
     this.heli = null;
     this.spawnTimer = 1.5;
     this.evadeTimer = 0;
+    this.hiddenTime = 0;
     this.evading = false;
+    this.starDropCooldown = 0;
     this.crimeCooldowns = new Map();
     this._t = 0;
     this._carShootCooldown = new Map();
     this._clearTimer = -1;
     this._lastUiLevel = -1;
+    this._lastUiEvading = false;
     this._heliNoticeShown = false;
   }
 
@@ -59,6 +69,9 @@ export class WantedSystem {
     const s = clamp(Math.round(stars), 0, 5);
     this.heat = STAR_THRESHOLDS[s] + (s > 0 ? 0.1 : 0);
     this.crimeTimer = 0;
+    this.hiddenTime = 0;
+    this.evading = false;
+    this.starDropCooldown = 0;
     this._refresh({ silent, force: true });
   }
 
@@ -77,8 +90,11 @@ export class WantedSystem {
     }
     this.crimeCooldowns.set(type, now + ({ gunfire: 0.9, assault: 0.6, vehicular_assault: 0.8 }[type] || 0.25));
     const before = this.level;
-    this.heat += pts;
+    this.heat = Math.min(MAX_HEAT, this.heat + pts);
     this.crimeTimer = 0;
+    this.hiddenTime = 0;
+    this.evading = false;
+    this.starDropCooldown = 0;
     this._refresh({});
     if (this.level > before && !opts.quiet) {
       this.game.audio?.play('star_gain', { volume: 0.6 });
@@ -94,6 +110,7 @@ export class WantedSystem {
     if (this.level > 0) {
       this.evading = false;
       this.evadeTimer = 0;
+      this.hiddenTime = 0;
       this.game.audio?.startSiren();
       this.game.setMusicMood?.('chase');
       if (!silent && this.level > prev) {
@@ -121,27 +138,35 @@ export class WantedSystem {
     this.crimeTimer += dt;
     for (const [type, t] of this.crimeCooldowns) if (this.game.time > t) this.crimeCooldowns.delete(type);
 
+    this.starDropCooldown = Math.max(0, this.starDropCooldown - dt);
     if (this.level > 0) {
-      // evade logic
+      // Evasion: the player must create real distance and then stay out of sight for a while.
       const near = this._nearestCopDistance();
-      if (near > 58) {
-        this.evadeTimer += dt;
-        if (this.evadeTimer > 5) this.evading = true;
+      if (near > EVADE_DISTANCE) {
+        this.hiddenTime += dt;
+        if (this.hiddenTime >= EVADE_HOLD_TIME) this.evading = true;
       } else {
-        this.evadeTimer = 0;
+        this.hiddenTime = 0;
         this.evading = false;
       }
-      const decayDelay = this.evading ? 2.0 : 14;
-      if (this.crimeTimer > decayDelay) {
-        this.heat = Math.max(0, this.heat - dt * (this.evading ? 1.4 : 0.55));
+      // Stars only cool while the player is genuinely evading: far from every unit AND
+      // hidden long enough. Even then each star has a minimum search window.
+      if (this.evading && this.crimeTimer > EVADE_HOLD_TIME && this.starDropCooldown <= 0) {
+        const prevLevel = this.level;
+        this.heat = Math.max(0, this.heat - dt * EVADE_DECAY_RATE);
         this._refresh({ silent: true });
+        if (this.level < prevLevel) {
+          this.starDropCooldown = STAR_SEARCH_WINDOW;
+          this.game.ui?.notify('POLICE STILL SEARCHING — STAY HIDDEN', 'warn', 2200);
+        }
       }
       if (this.level > 0) {
         this._updateResponse(dt);
       }
       this._updateSiren();
-      if (this.level !== this._lastUiLevel) {
+      if (this.level !== this._lastUiLevel || this.evading !== this._lastUiEvading) {
         this._lastUiLevel = this.level;
+        this._lastUiEvading = this.evading;
         this.game.ui?.setWanted(this.level, { evading: this.evading });
       }
     } else if (this._clearTimer > 0) {
@@ -163,7 +188,7 @@ export class WantedSystem {
     }
 
     if (this.spawnTimer <= 0) {
-      this.spawnTimer = 2.6 + Math.random() * 1.8;
+      this.spawnTimer = 1.8 + Math.random() * 1.6;
       if (aliveCars.length < cfg.cars) this._spawnCopCar(2);
       else if (aliveFoot.length < cfg.foot) this._spawnFootCops(Math.min(2, cfg.foot - aliveFoot.length));
       if (cfg.heli && !this.heli) this._spawnHeli();
@@ -495,8 +520,11 @@ export class WantedSystem {
     this.level = 0;
     this.crimeTimer = 99;
     this.evadeTimer = 0;
+    this.hiddenTime = 0;
+    this.starDropCooldown = 0;
     this.evading = false;
     this._lastUiLevel = -1;
+    this._lastUiEvading = false;
     this.clearPolice();
     this.game.ui?.setWanted(0, { evading: false });
   }

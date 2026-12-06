@@ -67,6 +67,6 @@ async function send(res, abs, code, st) {
   res.end(body);
 }
 
-server.listen(PORT, '127.0.0.1', () => {
-  console.log(`SUNSET CITY server running at http://127.0.0.1:${PORT}/`);
+server.listen(PORT, '0.0.0.0', () => {
+  console.log(`SUNSET CITY server listening on all interfaces at port ${PORT}`);
 });

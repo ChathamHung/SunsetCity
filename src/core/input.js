@@ -2,11 +2,13 @@
 const PREVENT_DEFAULT = new Set([
   'Space', 'Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight',
   'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyE', 'KeyF', 'KeyM', 'KeyP', 'KeyR', 'KeyC', 'KeyH', 'KeyV',
-  'Digit1', 'Digit2', 'Digit3', 'ShiftLeft', 'ShiftRight', 'ControlLeft',
+  'Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6',
+  'ShiftLeft', 'ShiftRight', 'ControlLeft',
 ]);
 const GAME_KEYS = new Set([
   'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyE', 'KeyF', 'KeyM', 'KeyP', 'KeyR', 'KeyC', 'KeyH', 'KeyV',
-  'Digit1', 'Digit2', 'Digit3', 'ShiftLeft', 'ShiftRight', 'Space', 'Escape', 'Tab',
+  'Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6',
+  'ShiftLeft', 'ShiftRight', 'Space', 'Escape', 'Tab',
   'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight',
 ]);
 

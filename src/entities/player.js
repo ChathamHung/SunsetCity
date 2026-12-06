@@ -35,16 +35,16 @@ export class Player {
     this.weapons = {};
     for (const id of WEAPON_ORDER) {
       const def = WEAPONS[id];
-      if (id === 'pistol') {
-        this.weapons[id] = { owned: true, mag: def.magSize, reserve: def.startReserve };
-      } else {
-        this.weapons[id] = { owned: false, mag: 0, reserve: 0 };
-      }
+      this.weapons[id] = id === 'pistol'
+        ? { owned: true, mag: def.magSize, reserve: def.startReserve }
+        : { owned: false, mag: 0, reserve: 0 };
     }
     this.shootCooldown = 0;
     this.reloadTimer = 0;
     this.reloadDuration = 1.0;
     this.recoilKick = 0;
+    this.knockX = 0;
+    this.knockZ = 0;
     this.interaction = null;
     this._footstepT = 0;
     this._lastGrounded = true;
@@ -125,8 +125,20 @@ export class Player {
       return;
     }
     if (this.inVehicle) {
+      this.knockX = 0;
+      this.knockZ = 0;
       this.syncMesh(dt);
       return;
+    }
+
+    // Vehicle-impact knockback decays quickly but keeps the player from being pinned under a car.
+    if (this.knockX || this.knockZ) {
+      this.pos.x += this.knockX * dt;
+      this.pos.z += this.knockZ * dt;
+      const decay = Math.exp(-7 * dt);
+      this.knockX *= decay;
+      this.knockZ *= decay;
+      if (Math.hypot(this.knockX, this.knockZ) < 0.1) { this.knockX = 0; this.knockZ = 0; }
     }
 
     const camYaw = this.game.camera.yaw;
@@ -228,10 +240,10 @@ export class Player {
     const def = this.weapon;
     const st = this.weaponState;
 
-    // Weapon switching
-    if (input.justPressed('Digit1')) this.trySwitchWeapon('pistol');
-    if (input.justPressed('Digit2')) this.trySwitchWeapon('smg');
-    if (input.justPressed('Digit3')) this.trySwitchWeapon('shotgun');
+    // Weapon switching (number row maps to the weapon's slot)
+    for (let i = 0; i < WEAPON_ORDER.length; i++) {
+      if (input.justPressed(`Digit${i + 1}`)) this.trySwitchWeapon(WEAPON_ORDER[i]);
+    }
     if (input.mouse.wheel) {
       const owned = WEAPON_ORDER.filter((id) => this.weapons[id].owned);
       const idx = owned.indexOf(this.weaponId);
@@ -257,17 +269,21 @@ export class Player {
     if (this.game.state !== 'playing') return;
     const def = this.weapon;
     const st = this.weaponState;
-    if (input.justPressed('Digit1')) this.trySwitchWeapon('pistol');
-    if (input.justPressed('Digit2')) this.trySwitchWeapon('smg');
-    if (input.justPressed('Digit3')) this.trySwitchWeapon('shotgun');
+    for (let i = 0; i < WEAPON_ORDER.length; i++) {
+      if (input.justPressed(`Digit${i + 1}`)) this.trySwitchWeapon(WEAPON_ORDER[i]);
+    }
     if (input.justPressed('KeyR')) this.startReload();
     const trigger = def.auto ? input.fireHeld() : input.firePressed();
     if (!trigger) return;
     if (this.reloadTimer > 0 || this.shootCooldown > 0) return;
     if (st.mag <= 0) { this.startReload(); return; }
-    st.mag--;
+    if (def.projectile) {
+      this.game.ui?.notify('TOO CLOSE FOR EXPLOSIVES — USE A FIREARM IN VEHICLES', 'warn', 1800);
+      return;
+    }
+    if (!this.game.cheats?.infiniteAmmo) st.mag--;
     this.shootCooldown = 60 / def.rpm;
-    this.game.audio?.play(def.sound, { volume: 0.45 });
+    this.game.audio?.play(def.sound, { volume: 0.45, rate: def.soundRate || 1 });
     this.game.events.emit('weaponFired', { id: this.weaponId, mag: st.mag });
     this.game.combat.playerDriveByShoot(this, def);
     this.game.camera?.shake(0.1, 0.1);
@@ -288,11 +304,17 @@ export class Player {
     const def = this.weapon;
     const st = this.weaponState;
     if (st.mag <= 0) return;
-    st.mag--;
+    if (!this.game.cheats?.infiniteAmmo) st.mag--;
     this.shootCooldown = 60 / def.rpm;
     this.recoilKick = 1;
     this.game.events.emit('weaponFired', { id: this.weaponId, mag: st.mag });
-    this.game.combat.playerShoot(this, def);
+    if (def.projectile === 'grenade') {
+      this.game.projectiles?.spawnGrenade(this);
+      this.game.audio?.play(def.sound || 'whoosh', { volume: 0.6, rate: def.soundRate || 1 });
+      this.game.camera?.shake(def.recoil || 0.03, 0.15);
+    } else {
+      this.game.combat.playerShoot(this, def);
+    }
     if (st.mag === 0) setTimeout(() => { if (this.weaponState.mag === 0 && this.reloadTimer <= 0) this.startReload(); }, 220);
     this.syncMesh(0.016);
   }
@@ -312,9 +334,9 @@ export class Player {
     const def = this.weapon;
     const st = this.weaponState;
     const need = def.magSize - st.mag;
-    const take = Math.min(need, st.reserve);
+    const take = Math.min(need, this.game.cheats?.infiniteAmmo ? need : st.reserve);
     st.mag += take;
-    st.reserve -= take;
+    if (!this.game.cheats?.infiniteAmmo) st.reserve -= take;
     this.reloadTimer = 0;
     this.game.events.emit('reloadFinished', { mag: st.mag, reserve: st.reserve });
   }
@@ -351,6 +373,14 @@ export class Player {
   /** Apply damage. Returns true if the player died. */
   takeDamage(amount, source = {}) {
     if (this.dead || this.game.state !== 'playing') return false;
+    if (this.game.cheats?.godMode) {
+      const now = this.game.time || 0;
+      if (now - (this.game._godNoticeTime || 0) > 6) {
+        this.game._godNoticeTime = now;
+        this.game.ui?.notify('GOD MODE — DAMAGE IGNORED', 'good', 1500);
+      }
+      return false;
+    }
     const armorAbsorb = Math.min(this.armor, amount * 0.62);
     this.armor = Math.max(0, this.armor - armorAbsorb);
     const healthDamage = amount - armorAbsorb;

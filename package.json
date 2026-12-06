@@ -1,6 +1,6 @@
 {
   "name": "sunset-city",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "type": "module",
   "description": "SUNSET CITY — an original 3D neon crime sandbox playable in the browser.",
@@ -14,7 +14,8 @@
     "test:combat": "node tools/e2e-combat.mjs",
     "test:flows": "node tools/final-flows.mjs",
     "test:heli": "node tools/heli-check.mjs",
-    "test:mobile": "node tools/mobile-check.mjs",
+    "test:fixes": "node tools/fixes-test.mjs",
+    "test:mobile": "node tools/mobile-fixes-test.mjs",
     "test:visual": "node tools/visual.mjs"
   },
   "dependencies": {

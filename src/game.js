@@ -14,6 +14,7 @@ import { PedSystem } from './entities/peds.js';
 import { TrafficSystem } from './entities/traffic.js';
 import { WantedSystem } from './entities/wanted.js';
 import { Pickups } from './gameplay/pickups.js';
+import { ProjectileSystem } from './gameplay/projectiles.js';
 import { MissionSystem } from './gameplay/missions.js';
 import { UI } from './ui/ui.js';
 import { WEAPONS, WEAPON_ORDER, GUN_SHOP } from './data/weapons.js';
@@ -59,6 +60,10 @@ export class Game {
     this._fpsFrames = 0;
     this._lastMoveSound = 0;
     this._lastCrashSound = 0;
+    this._playerVehicleCooldown = 0;
+    this._wrecks = new Set();
+    this.waypoint = null;
+    this.cheats = { godMode: false, infiniteAmmo: false };
     this._wasPointerLocked = false;
     this._allowUnlockOverlay = true;
     this._autoSaveT = 0;
@@ -99,6 +104,13 @@ export class Game {
 
     this.ui = new UI(this);
 
+    // Clicking back into the game re-captures the mouse even if a previous pointer-lock
+    // request was denied (e.g. immediately after closing the map with Escape).
+    this.canvas.addEventListener('pointerdown', () => {
+      if (this.ui?.isTouch) return;
+      if (this.state === 'playing' && !this.input.locked) this.input.requestPointerLock();
+    });
+
     window.addEventListener('error', (e) => {
       this.errors.push(String(e.message || e.error || 'error'));
       if (this.errors.length > 20) this.errors.shift();
@@ -135,6 +147,7 @@ export class Game {
     this.player = new Player(this, { x: spawn.x, z: spawn.z, heading: spawn.heading });
     this.player.setHidden(true);
     this.combat = new Combat(this);
+    this.projectiles = new ProjectileSystem(this);
     this.pickups = new Pickups(this);
     this.peds = new PedSystem(this, { max: 22 });
     this.traffic = new TrafficSystem(this, { max: 15 });
@@ -248,6 +261,7 @@ export class Game {
     this.ui.showTitle({ hasSave: SaveSystem.hasSave(), summary: SaveSystem.summary() });
     this.player?.setHidden(true);
     this.ui.setPrompt(null);
+    this.ui.setScope?.(false);
     this.camera?.snapBehind();
     this._setMusic('title');
     if (this.audio.ready) this.audio.startMusic('title');
@@ -267,6 +281,7 @@ export class Game {
 
   newGame() {
     this.audio.init().catch(() => {});
+    this.ui.enterFullscreenIfTouch?.();
     this.input.requestPointerLock();
     this.ui.fadeOut(() => {
       this._resetSession();
@@ -278,6 +293,7 @@ export class Game {
       this.player.setHidden(false);
       this.camera.snapBehind(this.player.heading);
       this.ui.fadeIn();
+      this._requestLockWithFallback();
       this._setMusic('street');
       this.audio.startMusic('street');
       this.ui.notify('WELCOME TO SUNSET CITY', 'good');
@@ -301,20 +317,31 @@ export class Game {
     this.missions.startCooldown = 2;
     this._clearHostiles();
     this._leaveVehicle(true);
+    for (const v of [...this._wrecks]) this.removeVehicleWreck(v);
+    this._wrecks.clear();
+    this.projectiles?.clear();
+    this.ui.setScope?.(false);
     const spawn = this._getPlayerSpawn();
     this.player.dead = false;
     this.player.health = 100;
     this.player.armor = 0;
     this.player.weaponId = 'pistol';
-    this.player.weapons = {
-      pistol: { owned: true, mag: WEAPONS.pistol.magSize, reserve: WEAPONS.pistol.startReserve },
-      smg: { owned: false, mag: 0, reserve: 0 },
-      shotgun: { owned: false, mag: 0, reserve: 0 },
-    };
+    this.player.weapons = {};
+    for (const id of WEAPON_ORDER) {
+      const def = WEAPONS[id];
+      this.player.weapons[id] = id === 'pistol'
+        ? { owned: true, mag: def.magSize, reserve: def.startReserve }
+        : { owned: false, mag: 0, reserve: 0 };
+    }
+    this.cheats = { godMode: false, infiniteAmmo: false };
+    this.projectiles?.clear();
+    this.ui.setScope?.(false);
     this.player.setPosition(spawn.x, spawn.z, spawn.heading);
     this.player.setHidden(false);
     this.world.setTimeOfDay(18.25);
     this._resetTapes([]);
+    this.waypoint = null;
+    this.ui.setWaypointHud?.(null);
     this.ui.setWanted(0, { evading: false });
     this.ui.setMoney(this.money);
     this.ui.setMission(null);
@@ -323,6 +350,7 @@ export class Game {
 
   continueGame() {
     this.audio.init().catch(() => {});
+    this.ui.enterFullscreenIfTouch?.();
     const data = SaveSystem.load();
     if (!data) { this.newGame(); return; }
     this.input.requestPointerLock();
@@ -341,6 +369,7 @@ export class Game {
       this.player.setHidden(false);
       this.camera.snapBehind(this.player.heading);
       this.ui.fadeIn();
+      this._requestLockWithFallback();
       this._setMusic('street');
       this.audio.startMusic('street');
       this.ui.notify('WELCOME BACK TO SUNSET CITY', 'good');
@@ -385,6 +414,9 @@ export class Game {
     }
     this.player.weaponId = WEAPONS[data.currentWeapon] ? data.currentWeapon : 'pistol';
     this.wanted.clearAll();
+    this.cheats = { godMode: false, infiniteAmmo: false };
+    this.projectiles?.clear();
+    this.ui.setScope?.(false);
     this._resetTapes(data.tapes || []);
     this.ui.setMoney(this.money);
     this.ui.setWanted(0, { evading: false });
@@ -456,6 +488,7 @@ export class Game {
     this.ui.setTouchVisible(false);
     this.ui.setPrompt(null);
     this.ui.setReticle(false);
+    this.ui.setScope?.(false);
     this.audio.play('ui_click', { volume: 0.3 });
   }
 
@@ -465,8 +498,18 @@ export class Game {
     this._allowUnlockOverlay = true;
     this.ui.hidePause();
     this.ui.hideScreens();
-    this.input.requestPointerLock();
+    this._requestLockWithFallback();
     this.ui.setTouchVisible(this.ui.isTouch);
+  }
+
+  /** Ask for pointer lock, and surface a click-to-play overlay only if the browser denies it. */
+  _requestLockWithFallback() {
+    if (this.ui.isTouch) return;
+    this.input.requestPointerLock();
+    clearTimeout(this._lockFallbackTimer);
+    this._lockFallbackTimer = setTimeout(() => {
+      if (this.state === 'playing' && !this.input.locked) this.ui.setLockOverlay(true);
+    }, 500);
   }
 
   _pauseStatsHtml() {
@@ -493,9 +536,15 @@ export class Game {
     this.audio.play('wasted', { volume: 0.8 });
     this._setMusic('none');
     this.audio.stopMusic?.();
+    // Handle the death vehicle BEFORE mission cleanup can dispose a mission car.
+    const deathVehicle = this.player.inVehicle;
+    if (deathVehicle) {
+      this._parkVehicleAfterDeath(deathVehicle);
+      this._leaveVehicle(true);
+    }
     this.wanted?.clearAll();
     this.missions?.failMission('You were wasted.', { silent: true });
-    this._leaveVehicle(true);
+    if (deathVehicle?.destroyed) this.scheduleWreckCleanup(deathVehicle, 6);
     const penalty = Math.max(25, Math.round(this.money * 0.1 / 25) * 25);
     this.money = Math.max(0, this.money - penalty);
     this._deathPenalty = penalty;
@@ -504,6 +553,7 @@ export class Game {
     this.ui.setTouchVisible(false);
     this.ui.setPrompt(null);
     this.ui.setReticle(false);
+    this.ui.setScope?.(false);
     this.ui.clearDialogue();
     this.camera?.shake(1, 1);
   }
@@ -531,6 +581,7 @@ export class Game {
       this.camera.snapBehind(this.player.heading);
       this._allowUnlockOverlay = true;
       this.ui.fadeIn();
+      this._requestLockWithFallback();
       this._setMusic('street');
       this.audio.startMusic('street');
       this.ui.notify(`HOSPITAL BILL: -$${formatMoney(this._deathPenalty || 0)}`, 'bad');
@@ -542,10 +593,12 @@ export class Game {
 
   onClickOverlay() {
     this.audio.init().catch(() => {});
-    if (this.state === 'playing') {
-      this.input.requestPointerLock();
-      this.ui.setLockOverlay(false);
-    }
+    if (this.state !== 'playing') return;
+    this.input.requestPointerLock();
+    setTimeout(() => {
+      if (this.input.locked) this.ui.setLockOverlay(false);
+      else if (this.state === 'playing') this.ui.setLockOverlay(true);
+    }, 250);
   }
 
   _onPointerLockChange(locked) {
@@ -555,8 +608,10 @@ export class Game {
       this._everLocked = true;
       this.ui.setLockOverlay(false);
     } else if (this.state === 'playing' && this._allowUnlockOverlay && wasLocked && this._everLocked) {
-      // Unexpected pointer-lock loss while playing (alt-tab, browser overlay): offer resume.
-      this.ui.setLockOverlay(true);
+      // Chrome can swallow the Escape keydown while it exits pointer lock. Auto-pausing
+      // here means the very first Escape always opens the pause menu (instead of leaving
+      // the user on a "Click to Play" overlay and requiring a second Escape).
+      this.pauseGame();
     }
   }
 
@@ -567,6 +622,7 @@ export class Game {
         const screen = this.ui.currentScreen;
         if (screen === 'settings-screen') { this.ui.hideSettings(); return; }
         if (screen === 'controls-screen') { this.ui.hideControls(); return; }
+        if (screen === 'cheats-screen') { this.ui.hideCheats(); return; }
         this.resumeGame();
         return;
       }
@@ -579,6 +635,10 @@ export class Game {
       }
     }
     if (this.state === 'map' && (code === 'KeyM' || code === 'Tab')) { this.closeMap(); return; }
+    if (this.state === 'map' && (code === 'Equal' || code === 'NumpadAdd' || code === 'Minus' || code === 'NumpadSubtract')) {
+      this.ui.zoomMap?.(code === 'Equal' || code === 'NumpadAdd' ? 0.75 : -0.75);
+      return;
+    }
     if (this.state === 'playing') {
       if (code === 'KeyM' || code === 'Tab') this.openMap();
       else if (code === 'KeyP') this.togglePhotoMode();
@@ -596,6 +656,7 @@ export class Game {
     this.input.exitPointerLock();
     this.ui.showMap();
     this.ui.setTouchVisible(false);
+    this.ui.setScope?.(false);
     this.audio.play('ui_click', { volume: 0.3 });
   }
 
@@ -604,7 +665,7 @@ export class Game {
     this.state = 'playing';
     this._allowUnlockOverlay = true;
     this.ui.hideMap();
-    this.input.requestPointerLock();
+    this._requestLockWithFallback();
     this.ui.setTouchVisible(this.ui.isTouch);
   }
 
@@ -612,6 +673,7 @@ export class Game {
     if (this.state === 'playing') {
       this.state = 'photo';
       this.ui.photoMode(true);
+      this.ui.setScope?.(false);
       this.ui.setTouchVisible(false);
       this.audio.play('ui_click', { volume: 0.3 });
     } else if (this.state === 'photo') {
@@ -642,6 +704,157 @@ export class Game {
     this.engine.setFov(this.settings.fov);
     this.engine.applyQuality(this.settings.quality);
     this.world?.setQuality(this.settings.quality);
+  }
+
+  async toggleFullscreen() {
+    try {
+      const el = document.documentElement;
+      if (document.fullscreenElement) {
+        await document.exitFullscreen?.();
+        return;
+      }
+      if (el.requestFullscreen) await el.requestFullscreen({ navigationUI: 'hide' });
+      else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen();
+      else throw new Error('Fullscreen API unavailable');
+    } catch {
+      this.ui.notify('FULLSCREEN IS NOT AVAILABLE IN THIS BROWSER', 'warn', 2600);
+    }
+  }
+
+  // ============================== CHEATS ==============================
+  executeCheat(name, opts = {}) {
+    const p = this.player;
+    if (!p) return { message: 'No active player' };
+    const msg = (text, extra = {}) => ({ message: text, ...extra });
+    switch (name) {
+      case 'god': {
+        this.cheats.godMode = !this.cheats.godMode;
+        return msg(this.cheats.godMode ? 'GOD MODE ON — you cannot die' : 'GOD MODE OFF');
+      }
+      case 'infiniteAmmo': {
+        this.cheats.infiniteAmmo = !this.cheats.infiniteAmmo;
+        return msg(this.cheats.infiniteAmmo ? 'INFINITE AMMO ON' : 'INFINITE AMMO OFF');
+      }
+      case 'health': {
+        p.health = p.maxHealth;
+        p.armor = 100;
+        p.dead = false;
+        this.ui.setVitals?.(p.health, p.armor);
+        return msg('HEALTH & ARMOR RESTORED');
+      }
+      case 'money': {
+        this.addMoney(100000, 'cheat');
+        return msg('+$100,000');
+      }
+      case 'clearWanted': {
+        this.wanted?.clearAll();
+        return msg('WANTED LEVEL CLEARED');
+      }
+      case 'maxWanted': {
+        p.health = Math.max(p.health, 100);
+        this.wanted?.setWanted(5);
+        return msg('WANTED LEVEL SET TO 5 STARS — GOOD LUCK');
+      }
+      case 'allWeapons': {
+        for (const id of WEAPON_ORDER) {
+          const def = WEAPONS[id];
+          p.giveWeapon(id, { mag: def.magSize, reserve: def.reserveMax });
+        }
+        p.weaponId = 'carbine';
+        this.ui.setMoney?.(this.money);
+        return msg('ARSENAL UNLOCKED — 1–6 TO SWITCH');
+      }
+      case 'timeSunset': {
+        this.world.setTimeOfDay(18.25);
+        return msg('TIME SET TO SUNSET');
+      }
+      case 'timeNight': {
+        this.world.setTimeOfDay(22.5);
+        return msg('TIME SET TO NIGHT');
+      }
+      case 'timeDay': {
+        this.world.setTimeOfDay(12.5);
+        return msg('TIME SET TO NOON');
+      }
+      case 'spawnVehicle': {
+        const model = opts.vehicle || 'stallion';
+        const spawned = this.cheatSpawnVehicle(model);
+        return spawned ? msg(`SPAWNED ${(spawned.meta?.label || model).toUpperCase()}`, { resume: true }) : msg('NO ROOM TO SPAWN A VEHICLE HERE');
+      }
+      case 'teleport': {
+        const key = opts.landmark || 'downtown';
+        const lm = this.world?.city?.landmarks?.[key];
+        if (!lm) return msg('UNKNOWN DESTINATION');
+        if (p.inVehicle) {
+          const v = p.inVehicle;
+          v.teleport(lm.x, lm.z, v.heading);
+          p.pos.set(lm.x, 0, lm.z);
+        } else {
+          p.setPosition(lm.x, lm.z, p.heading);
+        }
+        this.camera.snapBehind(p.heading);
+        this.ui.notify(`TELEPORTED TO ${(lm.label || key).toUpperCase()}`, 'info');
+        return msg(`TELEPORTED TO ${(lm.label || key).toUpperCase()}`, { resume: true });
+      }
+      default:
+        return msg('UNKNOWN CHEAT');
+    }
+  }
+
+  cheatSpawnVehicle(model = 'stallion') {
+    const p = this.player;
+    if (!p) return null;
+    const fwd = p.inVehicle ? { x: Math.sin(p.inVehicle.heading), z: Math.cos(p.inVehicle.heading) } : { x: Math.sin(p.heading), z: Math.cos(p.heading) };
+    const baseX = p.inVehicle ? p.inVehicle.pos.x : p.pos.x;
+    const baseZ = p.inVehicle ? p.inVehicle.pos.z : p.pos.z;
+    const city = this.world?.city;
+    let spot = null;
+    for (let i = 0; i < 48; i++) {
+      const a = (i / 12) * Math.PI * 2;
+      const dist = 6 + Math.floor(i / 12) * 3.5;
+      const x = baseX + Math.cos(a) * dist + fwd.x * 2;
+      const z = baseZ + Math.sin(a) * dist + fwd.z * 2;
+      if (city?.isWater?.(x, z) && !city?.isOnPier?.(x, z)) continue;
+      if (this.collision.isBlockedAt(x, z, 1.7)) continue;
+      if (this.vehicles.some((v) => v && !v._removed && Math.hypot(v.pos.x - x, v.pos.z - z) < 3.4)) continue;
+      spot = { x, z };
+      break;
+    }
+    if (!spot) {
+      // fallback: somewhere directly ahead/behind the player, even if cars are nearby
+      for (const dir of [1, -1]) {
+        const x = baseX + fwd.x * 9 * dir;
+        const z = baseZ + fwd.z * 9 * dir;
+        if (!city?.isWater?.(x, z) || city?.isOnPier?.(x, z)) { spot = { x, z }; break; }
+      }
+    }
+    if (!spot) return null;
+    const v = new Vehicle(this, { model, x: spot.x, z: spot.z, heading: p.heading, color: null });
+    this.vehicles.push(v);
+    this.ui.notify(`CHEAT: ${(v.meta?.label || model).toUpperCase()} SPAWNED`, 'good');
+    return v;
+  }
+
+  setWaypoint(x, z) {
+    const b = this.world?.city?.bounds || { minX: -470, maxX: 470, minZ: -470, maxZ: 470 };
+    const wx = clamp(Number(x) || 0, b.minX + 2, b.maxX - 2);
+    const wz = clamp(Number(z) || 0, b.minZ + 2, b.maxZ - 2);
+    this.waypoint = { x: wx, z: wz };
+    this.ui.setWaypointHud(this.player ? Math.hypot(this.player.pos.x - wx, this.player.pos.z - wz) : 0);
+    this.ui.notify('WAYPOINT SET — FOLLOW THE CYAN DIAMOND', 'info');
+    this.audio.play('ui_click', { volume: 0.3 });
+    return this.waypoint;
+  }
+
+  clearWaypoint() {
+    this.waypoint = null;
+    this.ui.setWaypointHud(null);
+    this.audio.play('ui_back', { volume: 0.3 });
+  }
+
+  getWaypointDistance() {
+    if (!this.waypoint || !this.player) return null;
+    return Math.hypot(this.player.pos.x - this.waypoint.x, this.player.pos.z - this.waypoint.z);
   }
 
   setMusicMood(mood) {
@@ -677,6 +890,116 @@ export class Game {
     this.audio.stopEngine();
     if (force) this.player.pos.set(v.pos.x + 2, 0, v.pos.z);
     this.collision?.resolveCircle(this.player.pos, 0.42);
+  }
+
+  /** Leave a vehicle after death in a clean, idle state so it can never become a ghost. */
+  _parkVehicleAfterDeath(v) {
+    if (!v) return;
+    try {
+      v.clearDriver();
+      v.vel.x = 0;
+      v.vel.z = 0;
+      v.vf = 0;
+      v.speed = 0;
+      v.setControls({ throttle: 0, steer: 0, handbrake: true, boost: false });
+      v.setSiren(false);
+      v.setHeadlights(false);
+      v.syncMesh(0.016);
+    } catch { /* ignore, vehicle may be mid-destruction */ }
+  }
+
+  /**
+   * Player-on-foot vs vehicles: cars are solid, and moving cars damage once per impact
+   * (instead of every frame, which could insta-kill the player near traffic).
+   */
+  _applyPlayerVehicleCollisions(dt) {
+    const p = this.player;
+    if (!p || p.dead || p.inVehicle) return;
+    this._playerVehicleCooldown = Math.max(0, this._playerVehicleCooldown - dt);
+    let pushed = false;
+    for (const v of this.vehicles) {
+      if (!v || v._removed || v === p.inVehicle) continue;
+      const reach = (v.size?.length || 4.8) / 2 + 2.2;
+      const dx = p.pos.x - v.pos.x;
+      const dz = p.pos.z - v.pos.z;
+      if (Math.abs(dx) > reach || Math.abs(dz) > reach) continue;
+      const hit = this._resolvePlayerVsVehicle(p, v);
+      if (!hit) continue;
+      pushed = true;
+      if (v.speedMps > 3.2 && this._playerVehicleCooldown <= 0) {
+        this._playerVehicleCooldown = 1.6;
+        const dmg = clamp(v.speedMps * 0.85, 4, 26);
+        p.takeDamage(dmg, { source: 'vehicle', vehicle: v });
+        p.knockX = hit.nx * Math.min(10, 2.5 + v.speedMps * 0.22);
+        p.knockZ = hit.nz * Math.min(10, 2.5 + v.speedMps * 0.22);
+        this.camera.shake(0.5, 0.3);
+        this.effects.spawnImpact(p.pos.x, 0.9, p.pos.z, { x: -hit.nx, y: 0.3, z: -hit.nz }, 5);
+        this.audio.play('crash_soft', { volume: 0.5 });
+        if (p.dead) break;
+      }
+    }
+    if (pushed && this.collision) this.collision.resolveCircle(p.pos, 0.4);
+  }
+
+  /** Resolve the player circle out of a car's oriented footprint. Returns world normal/depth. */
+  _resolvePlayerVsVehicle(p, v) {
+    const fwdX = Math.sin(v.heading), fwdZ = Math.cos(v.heading);
+    const rightX = Math.cos(v.heading), rightZ = -Math.sin(v.heading);
+    const dx = p.pos.x - v.pos.x;
+    const dz = p.pos.z - v.pos.z;
+    const lx = dx * rightX + dz * rightZ;
+    const lz = dx * fwdX + dz * fwdZ;
+    const halfW = (v.size?.width || 1.9) / 2 + 0.28;
+    const halfL = (v.size?.length || 4.6) / 2 + 0.28;
+    const cx = clamp(lx, -halfW, halfW);
+    const cz = clamp(lz, -halfL, halfL);
+    const ox = lx - cx;
+    const oz = lz - cz;
+    const radius = 0.4;
+    let nlx, nlz, depth;
+    const dist = Math.hypot(ox, oz);
+    if (dist > 1e-5) {
+      if (dist >= radius) return null;
+      nlx = ox / dist;
+      nlz = oz / dist;
+      depth = radius - dist;
+    } else {
+      const penX = halfW - Math.abs(lx);
+      const penZ = halfL - Math.abs(lz);
+      if (penX < penZ) {
+        nlx = lx >= 0 ? 1 : -1;
+        nlz = 0;
+        depth = penX + radius;
+      } else {
+        nlx = 0;
+        nlz = lz >= 0 ? 1 : -1;
+        depth = penZ + radius;
+      }
+    }
+    const nx = rightX * nlx + fwdX * nlz;
+    const nz = rightZ * nlx + fwdZ * nlz;
+    p.pos.x += nx * (depth + 0.02);
+    p.pos.z += nz * (depth + 0.02);
+    return { nx, nz, depth };
+  }
+
+  scheduleWreckCleanup(vehicle, delay = 16) {
+    if (!vehicle || vehicle._wreckScheduled || vehicle._removed) return;
+    vehicle._wreckScheduled = true;
+    this._wrecks.add(vehicle);
+    this.schedule(delay, () => this.removeVehicleWreck(vehicle), `wreck-${vehicle.id}`);
+  }
+
+  removeVehicleWreck(vehicle) {
+    if (!vehicle || vehicle._removed) return;
+    if (this.player.inVehicle === vehicle) this._leaveVehicle(true);
+    if (this.traffic?.cars.includes(vehicle)) this.traffic.detach(vehicle);
+    if (this.wanted?.copCars.includes(vehicle)) this.wanted._removeCopCar(vehicle);
+    if (this.missions?.missionVehicle === vehicle) this.missions.missionVehicle = null;
+    const i = this.vehicles.indexOf(vehicle);
+    if (i >= 0) this.vehicles.splice(i, 1);
+    this._wrecks.delete(vehicle);
+    vehicle.dispose();
   }
 
   update(dt) {
@@ -738,8 +1061,6 @@ export class Game {
     } else {
       player.update(dt, input);
       this.audio.stopEngine();
-      // moving cars hit the player
-      this._handlePlayerHitByCars(dt);
     }
 
     // --- NPC systems ---
@@ -753,9 +1074,11 @@ export class Game {
     }
     // remove disposed hostiles from array
     this.gangsters = this.gangsters.filter((g) => !g._disposed);
+    if (!player.inVehicle) this._applyPlayerVehicleCollisions(dt);
     this._resolvePlayerCarCollisions(dt);
     this.missions.update(dt);
     this.pickups.update(dt);
+    this.projectiles.update(dt);
     this.effects.update(dt);
     this._updateInteractions(dt);
     this.camera.update(dt, input);
@@ -763,25 +1086,6 @@ export class Game {
     this.world.update(dt, this.camera.camera, { x: focus.x, y: 0.5, z: focus.z });
     this._updateHud(dt);
     this._updateAutoSave(dt);
-  }
-
-  _handlePlayerHitByCars(dt) {
-    const p = this.player;
-    if (p.inVehicle || p.dead) return;
-    for (const car of [...this.traffic.cars, ...this.wanted.copCars]) {
-      if (!car || car.destroyed) continue;
-      const d = Math.hypot(car.pos.x - p.pos.x, car.pos.z - p.pos.z);
-      if (d < 1.8 && car.speedMps > 4.5) {
-        const dmg = Math.min(45, car.speedMps * 1.9);
-        p.takeDamage(dmg, { source: 'traffic', vehicle: car });
-        // shove
-        const nx = (p.pos.x - car.pos.x) / (d || 1), nz = (p.pos.z - car.pos.z) / (d || 1);
-        p.pos.x += nx * 0.9; p.pos.z += nz * 0.9;
-        this.effects.shake(0.4, 0.3);
-        this.audio.play('crash_soft', { volume: 0.5 });
-        break;
-      }
-    }
   }
 
   _resolvePlayerCarCollisions(dt) {
@@ -934,13 +1238,18 @@ export class Game {
 
   _gunShopOffer() {
     const p = this.player;
-    if (!p.weapons.smg.owned) return { kind: 'weapon', id: 'smg', price: GUN_SHOP.smgPrice, text: `Buy SMG-9 — $${GUN_SHOP.smgPrice}` };
-    if (!p.weapons.shotgun.owned) return { kind: 'weapon', id: 'shotgun', price: GUN_SHOP.shotgunPrice, text: `Buy Shotgun — $${GUN_SHOP.shotgunPrice}` };
+    const shopOrder = ['smg', 'shotgun', 'carbine', 'sniper', 'grenade'];
+    for (const id of shopOrder) {
+      if (p.weapons[id]?.owned) continue;
+      const def = WEAPONS[id];
+      const price = GUN_SHOP[`${id}Price`] || def.price;
+      return { kind: 'weapon', id, price, text: `Buy ${def.name} — $${price.toLocaleString()}` };
+    }
     const fullAmmo = WEAPON_ORDER.every((id) => {
       const st = p.weapons[id];
-      return st.owned && st.mag >= WEAPONS[id].magSize && st.reserve >= WEAPONS[id].reserveMax;
+      return !st.owned || (st.mag >= WEAPONS[id].magSize && st.reserve >= WEAPONS[id].reserveMax);
     });
-    if (!fullAmmo || p.armor < 100) return { kind: 'restock', price: 300, text: 'Restock ammo & armor — $300' };
+    if (!fullAmmo || p.armor < 100) return { kind: 'restock', price: GUN_SHOP.restockPrice, text: `Restock ammo & armor — $${GUN_SHOP.restockPrice}` };
     return { kind: 'none', price: 0, text: 'Gun shop — fully stocked' };
   }
 
@@ -1026,15 +1335,27 @@ export class Game {
     ui.setDistrict(this.world.districtAt(p.pos.x, p.pos.z));
     const def = p.weapon;
     const st = p.weaponState;
-    ui.setWeapon(def.name, def.type, st.mag, st.reserve, p.reloadTimer > 0);
+    ui.setWeapon(def.name, def.type, st.mag, st.reserve, p.reloadTimer > 0, !!this.cheats.infiniteAmmo);
     ui.setCollectibles(this.collectedTapes.length, this.tapeEntities.length || 10);
     ui.setMission(this.missions.active ? this.missions.getHudInfo() : null);
     ui.setSpeed(p.inVehicle && !p.inVehicle.destroyed ? p.inVehicle : null);
     ui.setReticle(!!(p.aiming && !p.inVehicle && this.state === 'playing'));
+    ui.setScope?.(!!(p.aiming && !p.inVehicle && p.weapon?.scope));
+    ui.setWaypointHud(this.getWaypointDistance());
     const wanted = this.wanted;
     if (wanted) {
-      if (wanted.level > 0 && wanted.evading) ui.setWantedTimer('HIDING — STAY OUT OF SIGHT');
-      else ui.setWantedTimer(null);
+      if (wanted.level > 0) {
+        if (wanted.evading) {
+          const left = 1 + Math.max(0, Math.ceil((wanted.heat - 0.01) / 0.55));
+          ui.setWantedTimer(`SEARCHING — STAY HIDDEN ${left}s`);
+        } else if (wanted.hiddenTime > 0) {
+          ui.setWantedTimer(`HIDING… ${Math.ceil(Math.max(0, 9 - wanted.hiddenTime))}s`);
+        } else {
+          ui.setWantedTimer('POLICE ACTIVE');
+        }
+      } else {
+        ui.setWantedTimer(null);
+      }
     }
     ui.setTouchVisible(this.ui.isTouch && this.state === 'playing');
   }
@@ -1081,7 +1402,13 @@ export class Game {
     }
     if (this.player.inVehicle === vehicle) {
       this.player.takeDamage(500, { source: 'explosion' });
+      // god-mode players (and edge cases) still need to be ejected from a destroyed car
+      if (this.player.inVehicle === vehicle) {
+        this._parkVehicleAfterDeath(vehicle);
+        this._leaveVehicle(true);
+      }
     }
+    this.scheduleWreckCleanup(vehicle, 18);
     // burning wreck smoke for a while
     let ticks = 0;
     const burn = () => {

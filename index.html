@@ -45,6 +45,9 @@
       </div>
 
       <div class="hud-bl">
+        <div id="waypoint-hud" class="waypoint-hud hidden">
+          <span class="wp-icon">◆</span><span id="waypoint-dist">0 m</span>
+        </div>
         <div class="vitals">
           <div class="vital health"><span class="vital-label">HP</span><div class="vital-track"><i id="health-fill"></i></div><b id="health-num">100</b></div>
           <div class="vital armor"><span class="vital-label">AR</span><div class="vital-track"><i id="armor-fill"></i></div><b id="armor-num">0</b></div>
@@ -77,6 +80,12 @@
         <span class="reticle-dot"></span>
         <span class="reticle-bracket tl"></span><span class="reticle-bracket tr"></span>
         <span class="reticle-bracket bl"></span><span class="reticle-bracket br"></span>
+      </div>
+      <div id="scope-overlay" class="scope-overlay hidden">
+        <div class="scope-mask"></div>
+        <div class="scope-line h"></div>
+        <div class="scope-line v"></div>
+        <div class="scope-dot"></div>
       </div>
       <div id="hitmarker" class="hitmarker hidden"></div>
 
@@ -168,10 +177,63 @@
           <button id="btn-resume" class="menu-btn" data-action="resume"><span class="menu-label">RESUME</span></button>
           <button id="btn-pause-settings" class="menu-btn" data-action="settings"><span class="menu-label">SETTINGS</span></button>
           <button id="btn-pause-controls" class="menu-btn" data-action="controls"><span class="menu-label">CONTROLS</span></button>
+          <button id="btn-pause-cheats" class="menu-btn" data-action="cheats"><span class="menu-label">CHEATS</span></button>
+          <button id="btn-fullscreen" class="menu-btn" data-action="fullscreen"><span class="menu-label">FULLSCREEN</span></button>
           <button id="btn-save" class="menu-btn" data-action="save"><span class="menu-label">SAVE GAME</span></button>
           <button id="btn-quit" class="menu-btn danger" data-action="quit"><span class="menu-label">QUIT TO TITLE</span></button>
         </nav>
         <div class="pause-stats" id="pause-stats"></div>
+      </div>
+    </section>
+
+    <!-- ======================= CHEATS ======================= -->
+    <section id="cheats-screen" class="screen panel-screen hidden">
+      <div class="panel-inner wide">
+        <div class="screen-title">CHEATS</div>
+        <div class="screen-sub">FOR WHEN THE CITY IS BEING UNREASONABLE</div>
+        <div class="cheat-grid">
+          <button class="cheat-btn toggle" data-cheat="god"><span>GOD MODE</span><b>OFF</b></button>
+          <button class="cheat-btn toggle" data-cheat="infiniteAmmo"><span>INFINITE AMMO</span><b>OFF</b></button>
+          <button class="cheat-btn" data-cheat="health"><span>HEALTH &amp; ARMOR</span><b>FULL</b></button>
+          <button class="cheat-btn" data-cheat="money"><span>MONEY</span><b>+$100,000</b></button>
+          <button class="cheat-btn" data-cheat="clearWanted"><span>WANTED LEVEL</span><b>CLEAR</b></button>
+          <button class="cheat-btn" data-cheat="maxWanted"><span>WANTED LEVEL</span><b>5 STARS</b></button>
+          <button class="cheat-btn" data-cheat="allWeapons"><span>ARSENAL</span><b>GIVE ALL</b></button>
+          <button class="cheat-btn" data-cheat="timeSunset"><span>TIME OF DAY</span><b>SUNSET</b></button>
+          <button class="cheat-btn" data-cheat="timeNight"><span>TIME OF DAY</span><b>NIGHT</b></button>
+          <button class="cheat-btn" data-cheat="timeDay"><span>TIME OF DAY</span><b>NOON</b></button>
+        </div>
+        <div class="cheat-row">
+          <label>SPAWN VEHICLE
+            <select id="cheat-vehicle">
+              <option value="stallion">Stallion</option>
+              <option value="comet">Comet</option>
+              <option value="vice">Vice</option>
+              <option value="police">Police Cruiser</option>
+              <option value="armored">Armored Van</option>
+              <option value="van">Van</option>
+              <option value="pickup">Pickup</option>
+            </select>
+          </label>
+          <button class="cheat-btn action" data-cheat="spawnVehicle"><span>SPAWN</span><b>NEARBY</b></button>
+          <label>TELEPORT
+            <select id="cheat-teleport">
+              <option value="safehouse">Safehouse</option>
+              <option value="club">Neon Palms</option>
+              <option value="downtown">Downtown</option>
+              <option value="hospital">Hospital</option>
+              <option value="police">Precinct</option>
+              <option value="beach">Beach</option>
+              <option value="pier">Pier</option>
+              <option value="docks">Docks</option>
+              <option value="stadium">Arena</option>
+              <option value="garage">Garage</option>
+            </select>
+          </label>
+          <button class="cheat-btn action" data-cheat="teleport"><span>GO</span><b>NOW</b></button>
+        </div>
+        <div class="cheat-status" id="cheat-status">Cheats are session-only and do not affect saved progress.</div>
+        <div class="panel-actions"><button id="btn-cheats-back" class="btn-back" data-action="back">BACK</button></div>
       </div>
     </section>
 
@@ -212,7 +274,7 @@
             <div class="ctrl"><kbd>RMB</kbd><span>Aim weapon</span></div>
             <div class="ctrl"><kbd>LMB</kbd><span>Fire</span></div>
             <div class="ctrl"><kbd>R</kbd><span>Reload</span></div>
-            <div class="ctrl"><kbd>1 2 3</kbd><span>Switch weapon</span></div>
+            <div class="ctrl"><kbd>1 – 6</kbd><span>Switch weapon (pistol · SMG · shotgun · carbine · sniper · grenade)</span></div>
             <div class="ctrl"><kbd>F</kbd><span>Enter / steal vehicle</span></div>
             <div class="ctrl"><kbd>E</kbd><span>Interact</span></div>
           </div>
@@ -229,7 +291,10 @@
             <div class="controls-head second">GENERAL</div>
             <div class="ctrl"><kbd>Esc</kbd><span>Pause</span></div>
             <div class="ctrl"><kbd>M / Tab</kbd><span>City map</span></div>
+            <div class="ctrl"><kbd>Wheel / ±</kbd><span>Map zoom</span></div>
+            <div class="ctrl"><kbd>Click map</kbd><span>Place waypoint</span></div>
             <div class="ctrl"><kbd>P</kbd><span>Photo mode</span></div>
+            <div class="ctrl"><kbd>Esc → Cheats</kbd><span>Cheat menu</span></div>
           </div>
         </div>
         <div class="panel-actions"><button id="btn-controls-back" class="btn-back" data-action="back">BACK</button></div>
@@ -255,6 +320,13 @@
     <section id="map-screen" class="screen map-screen hidden">
       <div class="map-top"><span class="map-title">SUNSET CITY</span><span class="map-hint">M / ESC — CLOSE</span></div>
       <div class="map-frame"><canvas id="map-canvas" width="1000" height="1000"></canvas></div>
+      <div class="map-controls">
+        <button id="map-zoom-out" class="map-btn" aria-label="Zoom out">−</button>
+        <button id="map-zoom-in" class="map-btn" aria-label="Zoom in">+</button>
+        <button id="map-reset" class="map-btn wide">RESET ZOOM</button>
+        <button id="map-clear-marker" class="map-btn wide">CLEAR WAYPOINT</button>
+      </div>
+      <div class="map-tip">SCROLL TO ZOOM &nbsp;·&nbsp; CLICK THE MAP TO PLACE A WAYPOINT &nbsp;·&nbsp; WAYPOINTS SHOW ON THE MINIMAP</div>
       <div class="map-legend" id="map-legend"></div>
     </section>
 
@@ -274,6 +346,7 @@
 
     <!-- ======================= TOUCH ======================= -->
     <div id="touch-ui" class="touch-ui hidden">
+      <button id="btn-touch-pause" class="touch-btn pause" aria-label="Pause game">PAUSE</button>
       <div id="stick-move" class="stick"><div class="stick-knob"></div></div>
       <div id="touch-look" class="touch-look"></div>
       <button id="btn-touch-fire" class="touch-btn fire">FIRE</button>

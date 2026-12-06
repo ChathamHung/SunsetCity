@@ -79,15 +79,20 @@ try {
   });
   check('ADS aiming engages', shootSetup.aiming === true, JSON.stringify(shootSetup));
   check('aim ray can see the target', shootSetup.preview.type === 'ped', JSON.stringify(shootSetup.preview));
-  for (let i = 0; i < 5; i++) {
-    await page.mouse.move(480, 270);
-    await page.mouse.down();
-    await sleep(90);
-    await page.mouse.up();
-    await page.evaluate(() => window.__SUNSET.debugAdvance(0.35));
-    await sleep(150);
-  }
-  await page.evaluate(() => { window.__SUNSET.input.mouse.right = false; });
+  await page.evaluate(() => {
+    const g = window.__SUNSET;
+    // deterministic fire while scoped (the browser input path is covered by playtest);
+    // advance a full second between shots so each gunfire crime report lands
+    for (let i = 0; i < 4; i++) {
+      g.player.shootCooldown = 0;
+      g.player.weaponState.mag = Math.max(g.player.weaponState.mag, 1);
+      g.player.fire();
+      g.debugAdvance(1.0);
+    }
+    g.input.mouse.right = false;
+    g.debugAdvance(0.2);
+  });
+  await sleep(300);
   const shotResult = await page.evaluate(() => {
     const g = window.__SUNSET;
     const target = g.debugTestPed;

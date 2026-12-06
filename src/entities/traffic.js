@@ -59,10 +59,15 @@ export class TrafficSystem {
   }
 
   release(vehicle) {
-    const i = this.cars.indexOf(vehicle);
-    if (i >= 0) this.cars.splice(i, 1);
+    this.detach(vehicle);
     const gi = this.game.vehicles.indexOf(vehicle);
     if (gi >= 0) this.game.vehicles.splice(gi, 1);
+  }
+
+  /** Remove a car from traffic AI without removing its mesh/vehicle record (wrecks stay solid until cleaned up). */
+  detach(vehicle) {
+    const i = this.cars.indexOf(vehicle);
+    if (i >= 0) this.cars.splice(i, 1);
     for (const [loop, arr] of this._loopCars) {
       const j = arr.indexOf(vehicle);
       if (j >= 0) arr.splice(j, 1);
@@ -76,7 +81,8 @@ export class TrafficSystem {
     if (!player) return;
     for (const car of [...this.cars]) {
       if (car.destroyed) {
-        this.release(car);
+        this.detach(car);
+        this.game.scheduleWreckCleanup?.(car, 16);
         continue;
       }
       this._drive(car, dt, player);

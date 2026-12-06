@@ -436,6 +436,8 @@ export class Vehicle {
   get speedMph() { return Math.abs(this.vf || 0) * 2.23694; }
 
   dispose() {
+    if (this._removed) return;
+    this._removed = true;
     this.game?.entitiesGroup?.remove(this.mesh);
     this.mesh.traverse?.((o) => {
       // shared geometries/materials are cached by carModels; don't dispose blindly except local lights

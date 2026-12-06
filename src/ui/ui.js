@@ -6,7 +6,7 @@ import { formatMoney, formatClock24, formatTime, clamp } from '../core/utils.js'
 const $ = (id) => document.getElementById(id);
 
 const SCREENS = [
-  'title-screen', 'pause-screen', 'settings-screen', 'controls-screen',
+  'title-screen', 'pause-screen', 'settings-screen', 'controls-screen', 'cheats-screen',
   'credits-screen', 'death-screen', 'map-screen',
 ];
 
@@ -43,13 +43,15 @@ export class UI {
       'load-screen', 'load-bar', 'load-pct', 'load-status', 'load-tip',
       'title-screen', 'btn-continue', 'btn-new', 'btn-settings', 'btn-controls', 'btn-credits',
       'continue-hint', 'title-version', 'title-tagline',
-      'pause-screen', 'pause-sub', 'pause-stats', 'btn-resume', 'btn-pause-settings', 'btn-pause-controls', 'btn-save', 'btn-quit',
+      'pause-screen', 'pause-sub', 'pause-stats', 'btn-resume', 'btn-pause-settings', 'btn-pause-controls', 'btn-pause-cheats', 'btn-fullscreen', 'btn-save', 'btn-quit',
       'settings-screen', 'btn-settings-back',
       'controls-screen', 'btn-controls-back',
+      'cheats-screen', 'btn-cheats-back', 'cheat-status', 'cheat-vehicle', 'cheat-teleport',
       'credits-screen', 'btn-credits-back',
       'death-screen', 'death-title', 'death-sub', 'btn-respawn',
-      'map-screen', 'map-canvas', 'map-legend',
+      'map-screen', 'map-canvas', 'map-legend', 'map-zoom-in', 'map-zoom-out', 'map-reset', 'map-clear-marker',
       'hud', 'district', 'clock', 'mission-panel', 'mission-label', 'mission-title', 'mission-objective', 'mission-timer',
+      'waypoint-hud', 'waypoint-dist', 'scope-overlay',
       'cash', 'collectibles', 'collectible-count', 'wanted', 'wanted-timer',
       'health-fill', 'health-num', 'armor-fill', 'armor-num',
       'minimap', 'minimap-label',
@@ -61,7 +63,7 @@ export class UI {
       'activity', 'activity-kicker', 'activity-title', 'activity-desc',
       'click-overlay', 'fade', 'fps', 'cine-bars', 'damage-vignette', 'wanted-flash',
       'photo-mode', 'touch-ui', 'stick-move', 'touch-look', 'btn-touch-fire', 'btn-touch-aim',
-      'btn-touch-enter', 'btn-touch-sprint', 'btn-touch-jump',
+      'btn-touch-enter', 'btn-touch-sprint', 'btn-touch-jump', 'btn-touch-pause',
       'set-master', 'set-music', 'set-sfx', 'set-sensitivity', 'set-fov', 'set-quality',
       'set-invert', 'set-fps', 'set-subtitles', 'set-shake',
       'set-master-val', 'set-music-val', 'set-sfx-val', 'set-sensitivity-val', 'set-fov-val',
@@ -75,7 +77,9 @@ export class UI {
 
     this._bindMenus();
     this._bindSettings();
+    this._bindCheats();
     this._bindTouch();
+    this._bindMapControls();
     this._buildMapLegend();
 
     const v = $('title-version');
@@ -199,6 +203,82 @@ export class UI {
     }
   }
 
+  showCheats(returnTo = 'pause') {
+    this.settingsReturn = returnTo;
+    if (returnTo === 'pause') this.el['pause-screen'].classList.add('hidden');
+    if (this.cheatStatusTimeout) clearTimeout(this.cheatStatusTimeout);
+    this.syncCheats();
+    if (this.el['cheat-status']) this.el['cheat-status'].textContent = 'Cheats are session-only and do not affect saved progress.';
+    this.showScreen('cheats-screen');
+  }
+
+  hideCheats() {
+    this.el['cheats-screen'].classList.add('hidden');
+    if (this.settingsReturn === 'pause') {
+      this.el['pause-screen'].classList.remove('hidden');
+      this.currentScreen = 'pause-screen';
+    } else {
+      this.el['title-screen'].classList.remove('hidden');
+      this.currentScreen = 'title-screen';
+    }
+  }
+
+  _bindCheats() {
+    const game = this.game;
+    const on = (id, fn) => { const el = $(id); if (el) el.addEventListener('click', (e) => { e.preventDefault(); game.audio?.play('ui_click', { volume: 0.3 }); fn(); }); };
+    on('btn-pause-cheats', () => this.showCheats('pause'));
+    on('btn-cheats-back', () => this.hideCheats());
+    const status = (msg) => {
+      const el = this.el['cheat-status'];
+      if (!el) return;
+      el.textContent = msg;
+      clearTimeout(this.cheatStatusTimeout);
+      this.cheatStatusTimeout = setTimeout(() => { el.textContent = 'Cheats are session-only and do not affect saved progress.'; }, 4200);
+    };
+    for (const btn of document.querySelectorAll('[data-cheat]')) {
+      if (btn.closest('#cheats-screen') == null) continue;
+      btn.addEventListener('click', (e) => {
+        e.preventDefault();
+        const action = btn.dataset.cheat;
+        const opts = {
+          vehicle: this.el['cheat-vehicle']?.value,
+          landmark: this.el['cheat-teleport']?.value,
+        };
+        const result = game.executeCheat?.(action, opts) || { message: 'Unavailable' };
+        status(result.message || 'Done.');
+        this.syncCheats();
+        if (result.resume) {
+          setTimeout(() => {
+            this.hideCheats();
+            game.resumeGame?.();
+          }, 260);
+        }
+      });
+    }
+    this._cheatStatus = status;
+  }
+
+  syncCheats() {
+    const cheats = this.game.cheats || {};
+    for (const btn of document.querySelectorAll('#cheats-screen [data-cheat]')) {
+      const key = btn.dataset.cheat;
+      if (key === 'god' || key === 'infiniteAmmo') {
+        const active = !!cheats[key === 'god' ? 'godMode' : 'infiniteAmmo'];
+        btn.classList.toggle('active', active);
+        const b = btn.querySelector('b');
+        if (b) b.textContent = active ? 'ON' : 'OFF';
+      }
+    }
+  }
+
+  cheatStatus(message) {
+    const el = this.el['cheat-status'];
+    if (!el) return;
+    el.textContent = message;
+    clearTimeout(this.cheatStatusTimeout);
+    this.cheatStatusTimeout = setTimeout(() => { el.textContent = 'Cheats are session-only and do not affect saved progress.'; }, 4200);
+  }
+
   showCredits(returnTo = 'title') {
     this.settingsReturn = returnTo;
     if (returnTo === 'title') this.el['title-screen'].classList.add('hidden');
@@ -225,9 +305,71 @@ export class UI {
   }
 
   showMap() {
+    this.minimap.resetMapZoom();
     this.showScreen('map-screen');
     this._mapVisible = true;
     this.minimap.drawFull(true);
+    this._syncMapButtons();
+  }
+
+  _bindMapControls() {
+    const redraw = () => {
+      if (!this._mapVisible || !this.minimap) return;
+      this.minimap.drawFull(true);
+      this._syncMapButtons();
+    };
+    this.el['map-zoom-in']?.addEventListener('click', () => { this.minimap?.zoomMap(0.75); redraw(); });
+    this.el['map-zoom-out']?.addEventListener('click', () => { this.minimap?.zoomMap(-0.75); redraw(); });
+    this.el['map-reset']?.addEventListener('click', () => { this.minimap?.resetMapZoom(); redraw(); });
+    this.el['map-clear-marker']?.addEventListener('click', () => { this.game.clearWaypoint?.(); redraw(); });
+    const canvas = this.el['map-canvas'];
+    canvas?.addEventListener('wheel', (e) => {
+      if (!this._mapVisible || !this.minimap) return;
+      e.preventDefault();
+      this.minimap.zoomMap(e.deltaY < 0 ? 0.5 : -0.5);
+      redraw();
+    }, { passive: false });
+    canvas?.addEventListener('click', (e) => {
+      if (!this._mapVisible || !this.minimap) return;
+      const r = canvas.getBoundingClientRect();
+      const px = (e.clientX - r.left) * (canvas.width / r.width);
+      const py = (e.clientY - r.top) * (canvas.height / r.height);
+      const world = this.minimap.screenToWorld(px, py);
+      if (world) {
+        this.game.setWaypoint?.(world.x, world.z);
+        redraw();
+      }
+    });
+  }
+
+  _syncMapButtons() {
+    const z = this.minimap?.fullZoom ?? 1;
+    const zin = this.el['map-zoom-in'];
+    const zout = this.el['map-zoom-out'];
+    if (zin) zin.disabled = z >= this.minimap.fullMaxZoom;
+    if (zout) zout.disabled = z <= this.minimap.fullMinZoom;
+    const clr = this.el['map-clear-marker'];
+    if (clr) clr.classList.toggle('dim', !this.game.waypoint);
+  }
+
+  setWaypointHud(distance) {
+    const el = this.el['waypoint-hud'];
+    if (!el) return;
+    if (distance == null) { el.classList.add('hidden'); return; }
+    el.classList.remove('hidden');
+    this.el['waypoint-dist'].textContent = `${Math.round(distance)} m`;
+  }
+
+  setScope(active) {
+    this.el['scope-overlay']?.classList.toggle('hidden', !active);
+  }
+
+  zoomMap(delta) {
+    if (!this._mapVisible) return this.minimap.fullZoom;
+    this.minimap.zoomMap(delta);
+    this.minimap.drawFull(true);
+    this._syncMapButtons();
+    return this.minimap.fullZoom;
   }
 
   hideMap() {
@@ -297,14 +439,14 @@ export class UI {
     if (text) { el.textContent = text; el.classList.remove('hidden'); } else el.classList.add('hidden');
   }
 
-  setWeapon(name, type, mag, reserve, reloading = false) {
-    const key = `${name}|${type}|${mag}|${reserve}|${reloading}`;
+  setWeapon(name, type, mag, reserve, reloading = false, infinite = false) {
+    const key = `${name}|${type}|${mag}|${reserve}|${reloading}|${infinite}`;
     if (this._lastHud.weapon === key) return;
     this._lastHud.weapon = key;
     this.el['weapon-name'].textContent = name || 'UNARMED';
     this.el['weapon-type'].textContent = reloading ? 'RELOADING…' : (type || 'SIDEARM');
-    this.el['ammo-mag'].textContent = reloading ? '--' : mag;
-    this.el['ammo-reserve'].textContent = reserve;
+    this.el['ammo-mag'].textContent = infinite ? '∞' : (reloading ? '--' : mag);
+    this.el['ammo-reserve'].textContent = infinite ? '∞' : reserve;
   }
 
   setCollectibles(count, total = 10) {
@@ -580,6 +722,7 @@ export class UI {
     on('btn-pause-settings', () => this.showSettings('pause'));
     on('btn-pause-controls', () => this.showControls('pause'));
     on('btn-save', () => this.game.saveGame('manual'));
+    on('btn-fullscreen', () => this.game.toggleFullscreen());
     on('btn-quit', () => this.game.quitToTitle());
     on('btn-settings-back', () => this.hideSettings());
     on('btn-controls-back', () => this.hideControls());
@@ -663,52 +806,193 @@ export class UI {
     const input = this.game.input;
     const stick = this.el['stick-move'];
     const knob = stick?.querySelector('.stick-knob');
-    let active = false;
-    let cx = 0, cy = 0;
-    const setStick = (e) => {
+    const look = this.el['touch-look'];
+    // Some mobile Chromium builds report synthesized pointer events with zero clientX/Y
+    // for touches. Native touch events carry reliable coordinates, so prefer them when
+    // available and keep pointer events only as a fallback.
+    const useTouch = ('ontouchstart' in window) || (navigator.maxTouchPoints || 0) > 0;
+
+    // ---- shared math ----
+    const applyStickXY = (clientX, clientY) => {
+      if (!stick) return;
       const r = stick.getBoundingClientRect();
-      const dx = (e.clientX - (r.left + r.width / 2)) / (r.width / 2);
-      const dy = (e.clientY - (r.top + r.height / 2)) / (r.height / 2);
+      let dx = (clientX - (r.left + r.width / 2)) / (r.width / 2);
+      let dy = (clientY - (r.top + r.height / 2)) / (r.height / 2);
       const len = Math.hypot(dx, dy);
-      const nx = len > 1 ? dx / len : dx;
-      const ny = len > 1 ? dy / len : dy;
-      input.setTouchMove(nx, -ny);
-      if (knob) knob.style.transform = `translate(calc(-50% + ${nx * 34}px), calc(-50% + ${ny * 34}px))`;
+      if (len > 1) { dx /= len; dy /= len; }
+      input.setTouchMove(dx, -dy);
+      if (knob) knob.style.transform = `translate(calc(-50% + ${dx * 34}px), calc(-50% + ${dy * 34}px))`;
     };
-    stick?.addEventListener('pointerdown', (e) => { active = true; stick.setPointerCapture(e.pointerId); setStick(e); e.preventDefault(); });
-    stick?.addEventListener('pointermove', (e) => { if (active) { setStick(e); e.preventDefault(); } });
-    const endStick = (e) => {
-      active = false;
+    const resetStick = () => {
       input.setTouchMove(0, 0);
       if (knob) knob.style.transform = 'translate(-50%, -50%)';
     };
-    stick?.addEventListener('pointerup', endStick);
-    stick?.addEventListener('pointercancel', endStick);
+    const applyLookDelta = (clientX, clientY, last) => {
+      input.addLook((clientX - last.x) * 1.6, (clientY - last.y) * 1.6);
+      last.x = clientX;
+      last.y = clientY;
+    };
 
-    const look = this.el['touch-look'];
-    let lookActive = false, lastX = 0, lastY = 0;
-    look?.addEventListener('pointerdown', (e) => { lookActive = true; lastX = e.clientX; lastY = e.clientY; look.setPointerCapture(e.pointerId); });
-    look?.addEventListener('pointermove', (e) => {
-      if (!lookActive) return;
-      input.addLook((e.clientX - lastX) * 1.6, (e.clientY - lastY) * 1.6);
-      lastX = e.clientX; lastY = e.clientY;
-    });
-    look?.addEventListener('pointerup', () => { lookActive = false; });
-    look?.addEventListener('pointercancel', () => { lookActive = false; });
+    // ---- movement joystick ----
+    if (useTouch) {
+      let stickTouch = null;
+      const find = (list, id) => Array.from(list).find((t) => t.identifier === id) || null;
+      const onStart = (e) => {
+        if (stickTouch !== null) return;
+        const t = e.changedTouches[0];
+        if (!t) return;
+        stickTouch = t.identifier;
+        applyStickXY(t.clientX, t.clientY);
+        e.preventDefault();
+        e.stopPropagation();
+      };
+      const onMove = (e) => {
+        if (stickTouch === null) return;
+        const t = find(e.changedTouches, stickTouch);
+        if (!t) return;
+        applyStickXY(t.clientX, t.clientY);
+        e.preventDefault();
+      };
+      const onEnd = (e) => {
+        if (stickTouch === null) return;
+        const t = find(e.changedTouches, stickTouch);
+        if (!t) return;
+        stickTouch = null;
+        resetStick();
+      };
+      stick?.addEventListener('touchstart', onStart, { passive: false });
+      stick?.addEventListener('touchmove', onMove, { passive: false });
+      stick?.addEventListener('touchend', onEnd, { passive: true });
+      stick?.addEventListener('touchcancel', onEnd, { passive: true });
+    } else {
+      let pointerId = null;
+      stick?.addEventListener('pointerdown', (e) => {
+        if (pointerId !== null) return;
+        pointerId = e.pointerId;
+        applyStickXY(e.clientX, e.clientY);
+        e.preventDefault();
+        e.stopPropagation();
+      });
+      stick?.addEventListener('pointermove', (e) => {
+        if (e.pointerId !== pointerId) return;
+        applyStickXY(e.clientX, e.clientY);
+        e.preventDefault();
+      });
+      const end = (e) => { if (e.pointerId === pointerId) { pointerId = null; resetStick(); } };
+      stick?.addEventListener('pointerup', end);
+      stick?.addEventListener('pointercancel', end);
+    }
+    window.addEventListener('blur', resetStick);
 
+    // ---- camera look area ----
+    if (useTouch) {
+      let lookTouch = null;
+      const last = { x: 0, y: 0 };
+      const find = (list, id) => Array.from(list).find((t) => t.identifier === id) || null;
+      look?.addEventListener('touchstart', (e) => {
+        if (lookTouch !== null) return;
+        const t = e.changedTouches[0];
+        if (!t) return;
+        lookTouch = t.identifier;
+        last.x = t.clientX; last.y = t.clientY;
+        e.preventDefault();
+      }, { passive: false });
+      look?.addEventListener('touchmove', (e) => {
+        if (lookTouch === null) return;
+        const t = find(e.changedTouches, lookTouch);
+        if (!t) return;
+        applyLookDelta(t.clientX, t.clientY, last);
+        e.preventDefault();
+      }, { passive: false });
+      const end = (e) => {
+        if (lookTouch === null) return;
+        if (!find(e.changedTouches, lookTouch)) return;
+        lookTouch = null;
+      };
+      look?.addEventListener('touchend', end, { passive: true });
+      look?.addEventListener('touchcancel', end, { passive: true });
+    } else {
+      let lookPointer = null; const last = { x: 0, y: 0 };
+      look?.addEventListener('pointerdown', (e) => {
+        if (lookPointer !== null) return;
+        lookPointer = e.pointerId;
+        last.x = e.clientX; last.y = e.clientY;
+        e.preventDefault();
+      });
+      look?.addEventListener('pointermove', (e) => {
+        if (e.pointerId !== lookPointer) return;
+        applyLookDelta(e.clientX, e.clientY, last);
+        e.preventDefault();
+      });
+      const end = (e) => { if (e.pointerId === lookPointer) lookPointer = null; };
+      look?.addEventListener('pointerup', end);
+      look?.addEventListener('pointercancel', end);
+    }
+
+    // ---- action buttons ----
     const hold = (id, code) => {
       const el = $(id);
-      el?.addEventListener('pointerdown', (e) => { e.preventDefault(); input.setVirtual(code, true); });
-      const up = () => input.setVirtual(code, false);
-      el?.addEventListener('pointerup', up);
-      el?.addEventListener('pointercancel', up);
-      el?.addEventListener('pointerleave', up);
+      if (!el) return;
+      if (useTouch) {
+        let tid = null;
+        const end = (e) => {
+          if (tid === null) return;
+          if (!Array.from(e.changedTouches).some((t) => t.identifier === tid)) return;
+          tid = null;
+          input.setVirtual(code, false);
+        };
+        el.addEventListener('touchstart', (e) => {
+          if (tid !== null) return;
+          const t = e.changedTouches[0];
+          if (!t) return;
+          tid = t.identifier;
+          input.setVirtual(code, true);
+          e.preventDefault();
+          e.stopPropagation();
+        }, { passive: false });
+        el.addEventListener('touchend', end, { passive: true });
+        el.addEventListener('touchcancel', end, { passive: true });
+      } else {
+        let pid = null;
+        el.addEventListener('pointerdown', (e) => {
+          if (pid !== null) return;
+          pid = e.pointerId;
+          input.setVirtual(code, true);
+          e.preventDefault();
+        });
+        const up = (e) => { if (pid === e.pointerId) { pid = null; input.setVirtual(code, false); } };
+        el.addEventListener('pointerup', up);
+        el.addEventListener('pointercancel', up);
+      }
     };
     hold('btn-touch-fire', 'virtualFire');
     hold('btn-touch-aim', 'virtualAim');
     hold('btn-touch-enter', 'virtualEnter');
     hold('btn-touch-sprint', 'virtualSprint');
     hold('btn-touch-jump', 'virtualJump');
+
+    // ---- pause button ----
+    const pauseBtn = this.el['btn-touch-pause'];
+    if (pauseBtn) {
+      const doPause = (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (this.game.state === 'playing') this.game.pauseGame();
+      };
+      pauseBtn.addEventListener(useTouch ? 'touchstart' : 'pointerdown', doPause, useTouch ? { passive: false } : undefined);
+    }
+  }
+
+  /** Request fullscreen on touch devices (must be called from a user gesture). */
+  async enterFullscreenIfTouch() {
+    if (!this.isTouch) return;
+    try {
+      const el = document.documentElement;
+      if (!document.fullscreenElement) {
+        if (el.requestFullscreen) await el.requestFullscreen({ navigationUI: 'hide' });
+        else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen();
+      }
+    } catch { /* fullscreen may be blocked; the Pause > Fullscreen button is the fallback */ }
   }
 
   setTouchVisible(visible) {
@@ -722,6 +1006,7 @@ export class UI {
       this.minimap = new Minimap(this.game);
       this.minimap.draw();
       this.minimap.drawFull(false);
+      this._syncMapButtons();
     } catch (err) {
       console.warn('minimap rebuild failed', err);
     }
