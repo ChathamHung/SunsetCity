@@ -46,7 +46,7 @@ try {
       warningClip: warn.scrollWidth > warn.clientWidth + 1,
     };
   });
-  check('phone title text is fully visible and un-clipped', title.versionText.includes('v1.3') && title.versionInside && title.taglineHidden && title.menuInside && title.footInside && title.warningInside && !title.warningClip, JSON.stringify(title));
+  check('phone title text is fully visible and un-clipped', /v1\.[34]/.test(title.versionText) && title.versionInside && title.taglineHidden && title.menuInside && title.footInside && title.warningInside && !title.warningClip, JSON.stringify(title));
   await page.screenshot({ path: 'shots/v13-mobile-title.png' });
 
   await page.evaluate(() => window.__SUNSET.ui.setLockOverlay(false));

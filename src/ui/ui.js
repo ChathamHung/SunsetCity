@@ -63,6 +63,7 @@ export class UI {
       'notifications', 'banner', 'banner-kicker', 'banner-title', 'banner-sub',
       'activity', 'activity-kicker', 'activity-title', 'activity-desc',
       'click-overlay', 'fade', 'fps', 'cine-bars', 'damage-vignette', 'wanted-flash',
+      'graphics-lost', 'btn-graphics-reload',
       'photo-mode', 'touch-ui', 'stick-move', 'touch-look', 'btn-touch-fire', 'btn-touch-aim',
       'btn-touch-enter', 'btn-touch-weapon', 'btn-touch-sprint', 'btn-touch-jump', 'btn-touch-pause', 'btn-touch-map',
       'minimap-wrap', 'minimap-tap-hint', 'map-close', 'save-toast', 'save-toast-detail',
@@ -407,6 +408,14 @@ export class UI {
     this.el['hud'].classList.toggle('hidden', !visible);
   }
 
+  showGraphicsLost() {
+    this.el['graphics-lost']?.classList.remove('hidden');
+  }
+
+  hideGraphicsLost() {
+    this.el['graphics-lost']?.classList.add('hidden');
+  }
+
   // ==================== HUD ====================
   setClock(hours) {
     const txt = formatClock24(hours);
@@ -749,6 +758,7 @@ export class UI {
     on('btn-resume', () => this.game.resumeGame());
     on('btn-pause-settings', () => this.showSettings('pause'));
     on('btn-pause-controls', () => this.showControls('pause'));
+    on('btn-graphics-reload', () => window.location.reload());
     on('btn-save', () => this.game.saveGame('manual'));
     on('btn-fullscreen', () => this.game.toggleFullscreen());
     on('btn-quit', () => this.game.quitToTitle());

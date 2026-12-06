@@ -46,7 +46,24 @@ function defaultStats() {
 export class Game {
   constructor(canvas) {
     this.canvas = canvas;
+    const isMobile = (navigator.maxTouchPoints || 0) > 0 ||
+      (window.matchMedia?.('(pointer: coarse)')?.matches === true) ||
+      /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '');
+    this._isMobileDevice = isMobile;
     this.settings = { ...SETTINGS_DEFAULTS, ...SaveSystem.loadSettings() };
+    if (isMobile) {
+      // One-time safety migration: phones previously defaulted to high/ultra with
+      // 2048px shadows and MSAA, which can kill the WebGL context. Users can still pick
+      // a higher tier manually afterwards.
+      let migrated = false;
+      try { migrated = localStorage.getItem('sunsetcity.mobileSafe.v1') === '1'; } catch { /* ignore */ }
+      if (!migrated) {
+        if (this.settings.quality === 'high' || this.settings.quality === 'ultra') this.settings.quality = 'medium';
+        try { localStorage.setItem('sunsetcity.mobileSafe.v1', '1'); } catch { /* ignore */ }
+        SaveSystem.saveSettings(this.settings);
+      }
+      if (this.settings.quality === 'ultra') this.settings.quality = 'high';
+    }
     this.engine = new Engine(canvas, { quality: this.settings.quality, fov: this.settings.fov });
     this.scene = this.engine.scene;
     this.state = 'loading';
@@ -89,6 +106,22 @@ export class Game {
     this.entitiesGroup = new THREE.Group();
     this.entitiesGroup.name = 'entities';
     this.scene.add(this.entitiesGroup);
+
+    // Exactly one real spotlight exists for the whole game. It follows the player's car
+    // at night. Keeping the light count constant prevents Three.js from recompiling every
+    // standard material as traffic/vehicles or the helicopter appear (which caused long
+    // freezes and a black world on mobile GPUs).
+    this.playerHeadlight = new THREE.SpotLight(0xfff0cf, 0, 48, 0.55, 0.5, 1.4);
+    this.playerHeadlight.name = 'player-headlight';
+    this.playerHeadlight.castShadow = false;
+    // Phones get zero real spot lights (emissive headlights only), keeping the standard
+    // material shader as small as possible for weaker mobile GPU drivers.
+    this.playerHeadlight.visible = !this.engine.isMobile;
+    this._headlightTarget = new THREE.Object3D();
+    this._headlightTarget.name = 'player-headlight-target';
+    this.scene.add(this.playerHeadlight, this._headlightTarget);
+    this.playerHeadlight.target = this._headlightTarget;
+
     this.timers = [];
     this._timerSeq = 0;
 
@@ -108,6 +141,19 @@ export class Game {
     });
 
     this.ui = new UI(this);
+    this.engine.onContextLost = () => {
+      this._graphicsLost = true;
+      this.audio?.stopEngine?.();
+      this.audio?.stopSiren?.();
+      this.ui?.showGraphicsLost?.();
+    };
+    this.engine.onContextRestored = () => {
+      this._graphicsLost = false;
+      // Rebuild compiled programs/render targets immediately instead of hitching later.
+      setTimeout(() => this.engine.warmup(this.scene, this.camera?.camera), 0);
+      this.ui?.hideGraphicsLost?.();
+      this.ui?.notify?.('GRAPHICS RESTORED', 'good', 2600);
+    };
 
     // Clicking back into the game re-captures the mouse even if a previous pointer-lock
     // request was denied (e.g. immediately after closing the map with Escape).
@@ -141,6 +187,9 @@ export class Game {
       { quality: this.settings.quality, seed: 20260607, dayLength: 600 },
       (label, frac) => this.ui.setLoading(0.03 + frac * 0.82, label),
     );
+    // The atmosphere owns the sun shadow map; enforce the mobile-safe path after it was
+    // built (otherwise its quality setup re-enables 1024–2048px shadow maps).
+    if (this.engine.isMobile) this.world.atmosphere?.setShadowsEnabled(false);
     this.ui.setLoading(0.88, 'CONNECTING THE CITY');
     await new Promise((r) => requestAnimationFrame(r));
 
@@ -170,6 +219,9 @@ export class Game {
     this.ui.setLoading(0.98, 'TUNING THE RADIO');
     await new Promise((r) => requestAnimationFrame(r));
     this.ui.rebuildMap();
+    this.ui.setLoading(0.995, 'WARMING UP SHADERS');
+    await new Promise((r) => requestAnimationFrame(r));
+    this.engine.warmup(this.scene, this.camera.camera);
     this.ui.showLoadingComplete();
     this.ready = true;
     this._enterTitle();
@@ -269,6 +321,7 @@ export class Game {
     this.player?.setHidden(true);
     this.ui.setPrompt(null);
     this.ui.setScope?.(false);
+    if (this.playerHeadlight) this.playerHeadlight.intensity = 0;
     this.camera?.snapBehind();
     this._setMusic('title');
     if (this.audio.ready) this.audio.startMusic('title');
@@ -716,6 +769,7 @@ export class Game {
     if (key === 'quality') {
       this.engine.applyQuality(value);
       this.world?.setQuality(value);
+      if (this.engine.isMobile) this.world?.atmosphere?.setShadowsEnabled(false);
     }
     if (key === 'showFps') this.ui.el['fps'].classList.toggle('hidden', !value);
     if (key === 'subtitles' && !value) this.ui.el['subtitle'].classList.add('hidden');
@@ -726,6 +780,7 @@ export class Game {
     this.engine.setFov(this.settings.fov);
     this.engine.applyQuality(this.settings.quality);
     this.world?.setQuality(this.settings.quality);
+    if (this.engine.isMobile) this.world?.atmosphere?.setShadowsEnabled(false);
   }
 
   async toggleFullscreen() {
@@ -1053,6 +1108,7 @@ export class Game {
 
   update(dt) {
     if (!this.ready) return;
+    if (this._graphicsLost) { this.ui.refresh(dt); return; }
     this.fps = damp(this.fps, 1 / Math.max(dt, 0.0001), 3, dt);
     if (this.state === 'title') {
       this.camera.updateTitle(dt);
@@ -1138,11 +1194,43 @@ export class Game {
     this.markers.update(dt);
     this.effects.update(dt);
     this._updateInteractions(dt);
+    this._updateLightRig(dt);
     this.camera.update(dt, input);
     const focus = player.inVehicle ? player.inVehicle.pos : player.pos;
     this.world.update(dt, this.camera.camera, { x: focus.x, y: 0.5, z: focus.z });
     this._updateHud(dt);
     this._updateAutoSave(dt);
+  }
+
+  /** Called by the main loop with the raw wall-clock delta. Repeated multi-second stalls
+   *  automatically drop to the safe quality tier once, then stay there. */
+  noteLongFrame(seconds) {
+    if (!this.ready || this.state === 'loading' || this.engine?.qualityName === 'low') return;
+    if (!Number.isFinite(seconds) || seconds < 1.2) return;
+    const now = performance.now();
+    this._stallTimes = (this._stallTimes || []).filter((t) => now - t < 20000);
+    this._stallTimes.push(now);
+    if (this._stallTimes.length >= 3 && !this._autoQualityDropped) {
+      this._autoQualityDropped = true;
+      this.updateSetting('quality', 'low');
+      this.ui?.notify?.('FRAME STALLS DETECTED — GRAPHICS AUTO-SET TO LOW', 'warn', 5200);
+    }
+  }
+
+  _updateLightRig(dt) {
+    const rig = this.playerHeadlight;
+    if (!rig || !rig.visible) return;
+    const v = this.player?.inVehicle;
+    let want = 0;
+    if (v && v.headlightsOn && !v.destroyed) {
+      const fx = Math.sin(v.heading), fz = Math.cos(v.heading);
+      const halfLen = (v.size?.length || 4.6) * 0.45;
+      rig.position.set(v.pos.x + fx * (halfLen + 0.8), 1.05, v.pos.z + fz * (halfLen + 0.8));
+      this._headlightTarget.position.set(v.pos.x + fx * (halfLen + 26), 0.12, v.pos.z + fz * (halfLen + 26));
+      want = 55 + (this.world?.nightFactor || 0) * 45;
+    }
+    rig.intensity = damp(rig.intensity, want, 6, dt);
+    this._headlightTarget.updateMatrixWorld?.();
   }
 
   _resolvePlayerCarCollisions(dt) {

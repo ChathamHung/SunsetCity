@@ -29,7 +29,7 @@ try {
 
   // ---------------- title text/layout, including a narrow window ----------------
   const version = await page.evaluate(() => ({ title: document.getElementById('title-version').textContent, game: window.__SUNSET.version }));
-  check('title screen shows v1.3', /v1\.3/.test(version.title) && version.game === '1.3.0', JSON.stringify(version));
+  check('title screen shows a versioned v1 build', /v1\.[34]/.test(version.title) && /^1\.[34]\.0$/.test(version.game), JSON.stringify(version));
   await page.setViewportSize({ width: 559, height: 800 });
   await sleep(350);
   const narrowTitle = await page.evaluate(() => {

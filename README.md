@@ -1,5 +1,8 @@
 # SUNSET CITY
-### v1.3 “The Breakaway Update” — an original, fully playable 3D open-world game in your browser
+### v1.4 “The Stability Update” — an original, fully playable 3D open-world game in your browser
+
+[![MIT License](https://img.shields.io/badge/license-MIT-39f5d5.svg)](LICENSE)
+[![GitHub](https://img.shields.io/badge/github-ChathamHung%2FSunsetCity-ff2f7e.svg)](https://github.com/ChathamHung/SunsetCity)
 
 **SUNSET CITY** is a GTA-style open-world crime sandbox built from scratch with Three.js:
 a procedurally generated neon coastal city, third-person driving and shooting, traffic,
@@ -28,6 +31,35 @@ project's code. No assets or content from GTA or any other game are used.
 ![Centred helicopter rotor](screenshots/helicopter-v13.png)
 ![Mobile title screen](screenshots/title-mobile.png)
 ![Narrow title screen](screenshots/title-narrow.png)
+![Mobile world rendering restored](screenshots/mobile-render-fixed.png)
+
+---
+
+## What's new in v1.4 — The Stability Update
+
+**The serious mobile freeze / missing-world bug is fixed at the root.**
+- The scene previously created **one real `SpotLight` per vehicle**. With dozens of parked,
+  traffic and police cars that meant dozens of dynamic lights, so every traffic spawn/despawn
+  (and every police helicopter) changed the scene light count and forced Three.js to recompile
+  **every** standard-material shader. On phones that shader explosion could fail to link (neon
+  and HUD kept drawing while the lit city vanished) or stall the main thread for seconds.
+- Vehicles now use emissive headlight meshes only. There is **one fixed global spotlight** for
+  the player's car on desktop and **zero real spotlights on mobile** — the light count never
+  changes, so shader programs never recompile during play.
+- Added a **mobile-safe renderer path**: no MSAA, no dynamic shadow maps, pixel ratio capped at
+  **1.25×**, and legacy high/ultra phone settings are migrated once to **medium**.
+- Added **shader warmup** during loading so the first car/helicopter/effect does not hitch.
+- Added **WebGL context-loss protection**: the game pauses, shows a recovery panel, rewires the
+  renderer on restore and recompiles shaders; if the driver cannot recover, a RELOAD button is
+  right there.
+- Added **long-frame detection**: repeated multi-second stalls automatically drop graphics to
+  low once, with a notification.
+- Added **v1.4 stability tests**: one-light invariant, shader-program stability under vehicle
+  churn, warmup, auto-quality fallback and context-loss/recovery.
+
+**Licensing / distribution**
+- Released under the **MIT License** (`LICENSE`) and published at
+  **[github.com/ChathamHung/SunsetCity](https://github.com/ChathamHung/SunsetCity)**.
 
 ---
 
@@ -311,6 +343,10 @@ npm run test:v12:mobile   # v1.2 touch layout, minimap tap/map close, vehicle jo
 npm run test:v13          # v1.3 title layout, centred rotors, anti-shuffle traffic, police
                           # cleanup, reticle-aligned drive-by, breakable street furniture
 npm run test:v13:mobile   # v1.3 phone/narrow title, GUN switch button, landscape HUD spacing
+npm run test:v14          # v1.4 single-light/shader stability, warmup, stall fallback,
+                          # WebGL context-loss recovery
+npm run test:v14:mobile   # v1.4 mobile-safe profile, no MSAA/shadows/spots, DPR cap,
+                          # shader warmup, vehicle churn and context recovery
 npm run test:visual       # capture a fresh set of QA screenshots into shots/qa
 ```
 
@@ -323,12 +359,19 @@ representative of a GPU-accelerated browser.
 Latest status: **all suites green** — 28/28 core checks, 24/24 mission checks,
 19/19 interaction checks, 18/18 combat checks, 17/17 flow checks, 29/29 v1.1 fix-suite
 checks, 14/14 mobile checks, 20/20 v1.2 desktop checks, 16/16 v1.2 mobile checks,
-17/17 v1.3 desktop checks, 7/7 v1.3 mobile checks, plus helicopter and full visual QA
-checks. The game has been exercised end-to-end in headless Chrome: boot → menu → mission
-→ save → reload → continue → death/respawn → helicopter chase → shoot down helicopter →
-finale → free roam, plus real-touch joystick/look/pause/fire, vehicle driving, minimap-to-
-map, weapon switching, breakable street furniture and map-close interactions on mobile
-viewports.
+17/17 v1.3 desktop checks, 7/7 v1.3 mobile checks, 8/8 v1.4 desktop checks,
+7/7 v1.4 mobile checks, plus helicopter and full visual QA checks. The game has been
+exercised end-to-end in headless Chrome: boot → menu → mission → save → reload → continue →
+death/respawn → helicopter chase → shoot down helicopter → finale → free roam, plus real-touch
+joystick/look/pause/fire, vehicle driving, minimap-to-map, weapon switching, breakable street
+furniture, shader-warmup/churn, WebGL context-loss recovery and map-close interactions on
+mobile viewports.
+
+---
+
+## License
+
+MIT — see [LICENSE](LICENSE). Copyright (c) 2026 Chatham Hung.
 
 ---
 
@@ -339,8 +382,10 @@ viewports.
 - Mature content: crime, violence, strong language and drug references. 17+.
 - Performance leans on a discrete/integrated GPU: high quality enables shadows and a
   higher pixel ratio; drop to **Low/Medium** in Settings on older machines or for
-  maximum frame rate. The render budget is roughly 25 city draw calls + dynamic
-  entities; typical scenes are 25k–175k triangles.
+  maximum frame rate. Phones automatically use a safe profile (medium, no MSAA, no
+  dynamic shadow maps, DPR capped at 1.25×, no real point/spot lights) and will drop
+  to low automatically after repeated multi-second stalls. The render budget is
+  roughly 25 city draw calls + dynamic entities; typical scenes are 25k–175k triangles.
 - Save data lives in `localStorage` under `sunsetcity.save.v1` / `sunsetcity.settings.v1`;
   clear site data to wipe progress.
 

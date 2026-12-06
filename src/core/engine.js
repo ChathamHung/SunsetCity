@@ -13,11 +13,17 @@ export class Engine {
     this.canvas = canvas;
     this.qualityName = QUALITY_PRESETS[quality] ? quality : 'high';
     this.quality = QUALITY_PRESETS[this.qualityName];
+    this.isMobile = (navigator.maxTouchPoints || 0) > 0 ||
+      (window.matchMedia?.('(pointer: coarse)')?.matches === true) ||
+      /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '');
 
     this.renderer = new THREE.WebGLRenderer({
       canvas,
-      antialias: true,
-      powerPreference: 'high-performance',
+      // MSAA and 2048px shadow maps are a common cause of mobile context loss and
+      // multi-second shader/upload hitches. Keep desktop unchanged but use a safer
+      // mobile path automatically.
+      antialias: !this.isMobile,
+      powerPreference: this.isMobile ? 'default' : 'high-performance',
       stencil: false,
       alpha: false,
       preserveDrawingBuffer: false,
@@ -42,11 +48,17 @@ export class Engine {
 
     this._onResize = () => this.resize();
     window.addEventListener('resize', this._onResize);
+    this.onContextLost = null;
+    this.onContextRestored = null;
     this._onContextLost = (e) => {
       e.preventDefault();
       this.contextLost = true;
+      this.onContextLost?.();
     };
-    this._onContextRestored = () => { this.contextLost = false; };
+    this._onContextRestored = () => {
+      this.contextLost = false;
+      this.onContextRestored?.();
+    };
     canvas.addEventListener('webglcontextlost', this._onContextLost, false);
     canvas.addEventListener('webglcontextrestored', this._onContextRestored, false);
 
@@ -58,13 +70,30 @@ export class Engine {
     const q = QUALITY_PRESETS[name] || QUALITY_PRESETS.high;
     this.qualityName = name;
     this.quality = q;
-    const pr = Math.min(window.devicePixelRatio || 1, q.pixelRatio);
+    const dpr = window.devicePixelRatio || 1;
+    const pr = this.isMobile ? Math.min(dpr, q.pixelRatio, 1.25) : Math.min(dpr, q.pixelRatio);
     this.renderer.setPixelRatio(pr);
-    this.renderer.shadowMap.enabled = q.shadows;
+    // Mobile: no dynamic shadow maps. The city's baked glow/lighting still reads well,
+    // and this removes the largest per-frame GPU cost plus many shader variants.
+    this.renderer.shadowMap.enabled = q.shadows && !this.isMobile;
     this.camera.far = q.far;
     this.camera.updateProjectionMatrix();
     this.resize();
     this.applyShadowSettings?.();
+  }
+
+  /** Compile every material once during loading instead of hitching the first time a
+   *  vehicle/helicopter/effect enters view. */
+  warmup(scene = this.scene, camera = this.camera) {
+    try {
+      this.renderer.compile(scene, camera);
+      this.warmed = true;
+      return true;
+    } catch (err) {
+      this.warmed = false;
+      console.warn('shader warmup failed', err);
+      return false;
+    }
   }
 
   resize() {

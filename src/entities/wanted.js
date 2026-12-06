@@ -590,14 +590,8 @@ export class WantedSystem {
     group.add(navR, navG, body, roof, belly, stripeL, stripeR, cabin, nose, boom, fin, endPlate, mast, hub, spinDisc, skid1, skid2);
     group.add(rotor, tailRotor);
 
-    // Spotlight + visible shaft.
-    const light = new THREE.SpotLight(0xdff0ff, 0, 150, 0.32, 0.5, 1.2);
-    light.position.set(0, -0.55, 2.25);
-    const lightTarget = new THREE.Object3D();
-    lightTarget.position.set(0, -50, 18);
-    group.add(lightTarget);
-    light.target = lightTarget;
-    group.add(light);
+    // Searchlight shaft (visual only — a real SpotLight here would change the scene's
+    // light count and force shader recompiles whenever the helicopter appears).
     const shaftMat = new THREE.MeshBasicMaterial({
       color: 0xbfe4ff, transparent: true, opacity: 0.05,
       blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
@@ -610,7 +604,7 @@ export class WantedSystem {
     group.scale.setScalar(1.18);
     this.game.entitiesGroup.add(group);
     this.heli = {
-      group, rotor, tailRotor, light, lightTarget, shaft,
+      group, rotor, tailRotor, shaft,
       angle: Math.random() * Math.PI * 2,
       rotorSpeed: 26,
       health: 360, maxHealth: 360, destroyed: false,
@@ -673,10 +667,8 @@ export class WantedSystem {
     h.group.rotation.x = damp(h.group.rotation.x, 0.04 + Math.sin(this._t * 0.4) * 0.02, 2, dt);
     h.rotor.rotation.y += h.rotorSpeed * dt;
     h.tailRotor.rotation.x += h.rotorSpeed * 1.6 * dt;
-    h.light.intensity = 140 + Math.sin(this._t * 3) * 30;
     if (h.navR) h.navR.material.color.setHex(Math.floor(this._t * 2.5) % 2 === 0 ? 0xff2a4a : 0x5a1020);
     if (h.navG) h.navG.material.color.setHex(Math.floor(this._t * 2.5) % 2 === 1 ? 0x39ff9e : 0x0d4a30);
-    h.lightTarget.position.set(0, -50, 16);
   }
 
   _removeHeli() {

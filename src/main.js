@@ -24,6 +24,7 @@ function loop(now) {
   const rawDt = Math.max(0.0001, (now - last) / 1000);
   const dt = Math.min(0.05, rawDt);
   last = now;
+  if (rawDt > 1.2) game.noteLongFrame?.(rawDt);
   // Real wall-clock frame rate (exponential average), separate from clamped sim time.
   game._fpsFrames = (game._fpsFrames || 0) + 1;
   game._fpsElapsed = (game._fpsElapsed || 0) + rawDt;

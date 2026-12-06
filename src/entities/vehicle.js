@@ -115,17 +115,9 @@ export class Vehicle {
     this.wheelRadius = ud.wheelRadius || this.meta.wheelRadius || 0.36;
     this.wheelSpinMeshes = ud.spinMeshes || null;
 
-    // one real spotlight for the player's car at night (cheap, no shadows)
-    this.headlightSpot = new THREE.SpotLight(0xfff0cf, 0, 42, 0.52, 0.5, 1.4);
-    this.headlightSpot.position.set(0, 1.0, this.size.length * 0.45);
-    this.headlightSpot.castShadow = false;
-    const target = new THREE.Object3D();
-    target.position.set(0, 0.1, this.size.length * 0.45 + 24);
-    this.mesh.add(target);
-    this.headlightSpot.target = target;
-    this.mesh.add(this.headlightSpot);
-    this.headlightTarget = target;
-
+    // Headlights are emissive meshes plus one global player-car spotlight. Adding a real
+    // SpotLight per car changes NUM_SPOT_LIGHTS and forces Three.js to recompile every
+    // standard material as traffic spawns/despawns (the mobile freeze/black-world bug).
     this._setHeadlightVisuals(false);
     this._setBrakeVisuals(false);
   }
@@ -319,11 +311,6 @@ export class Vehicle {
     }
 
     this._setBrakeVisuals(this.braking || this.destroyed);
-    if (this.headlightSpot) {
-      const night = this.game?.world?.nightFactor ?? 0;
-      const want = this.headlightsOn ? 55 + night * 45 : 0;
-      this.headlightSpot.intensity = damp(this.headlightSpot.intensity, want, 6, dt || 0.016);
-    }
     this._setHeadlightVisuals(this.headlightsOn);
 
     if (this.hitFlash > 0) {
@@ -444,7 +431,7 @@ export class Vehicle {
     this.mesh.traverse?.((o) => {
       // shared geometries/materials are cached by carModels; don't dispose blindly except local lights
     });
-    if (this.headlightSpot) this.headlightSpot.dispose?.();
+
   }
 }
 

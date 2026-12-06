@@ -280,13 +280,13 @@ try {
 
   await page.keyboard.press('Digit6');
   await page.evaluate(() => { window.__SUNSET.executeCheat('god'); window.__SUNSET.debugAdvance(0.2); });
-  const grenadeBefore = await page.evaluate(() => ({ id: window.__SUNSET.player.weaponId, projectiles: window.__SUNSET.projectiles.list.length, mag: window.__SUNSET.player.weaponState.mag }));
+  const grenadeBefore = await page.evaluate(() => ({ id: window.__SUNSET.player.weaponId, spawned: window.__SUNSET.projectiles.spawned, projectiles: window.__SUNSET.projectiles.list.length, mag: window.__SUNSET.player.weaponState.mag }));
   await page.mouse.down(); await sleep(80); await page.mouse.up();
   await page.evaluate(() => window.__SUNSET.debugAdvance(0.3));
-  const grenadeMid = await page.evaluate(() => ({ projectiles: window.__SUNSET.projectiles.list.length, mag: window.__SUNSET.player.weaponState.mag }));
+  const grenadeMid = await page.evaluate(() => ({ spawned: window.__SUNSET.projectiles.spawned, projectiles: window.__SUNSET.projectiles.list.length, mag: window.__SUNSET.player.weaponState.mag }));
   await page.evaluate(() => window.__SUNSET.debugAdvance(3));
   const grenadeAfter = await page.evaluate(() => ({ projectiles: window.__SUNSET.projectiles.list.length, wanted: window.__SUNSET.wanted.level, health: window.__SUNSET.player.health }));
-  check('grenade launcher spawns an explosive projectile', grenadeBefore.id === 'grenade' && grenadeMid.projectiles > 0 && grenadeMid.mag < grenadeBefore.mag, JSON.stringify({ grenadeBefore, grenadeMid }));
+  check('grenade launcher consumes ammo and spawns an explosive projectile', grenadeBefore.id === 'grenade' && grenadeMid.spawned > grenadeBefore.spawned && grenadeMid.mag < grenadeBefore.mag, JSON.stringify({ grenadeBefore, grenadeMid }));
   check('grenade projectile detonates and clears', grenadeAfter.projectiles === 0, JSON.stringify(grenadeAfter));
 
   // ============================================================ 8. CHEAT MENU UI

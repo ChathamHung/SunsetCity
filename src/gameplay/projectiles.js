@@ -8,6 +8,7 @@ export class ProjectileSystem {
     this.group.name = 'projectiles';
     game.scene.add(this.group);
     this.list = [];
+    this.spawned = 0;
     this.maxProjectiles = 6;
     this.geometry = new THREE.SphereGeometry(0.16, 10, 8);
     this.material = new THREE.MeshStandardMaterial({
@@ -35,6 +36,7 @@ export class ProjectileSystem {
       vel: new THREE.Vector3(forward.x * 24, 4.2, forward.z * 24),
     };
     this.list.push(projectile);
+    this.spawned++;
     this.game.effects?.spawnImpact(pos.x, pos.y, pos.z, { x: 0, y: 1, z: 0 }, 3, 0x8fffba);
     return projectile;
   }
