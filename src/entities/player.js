@@ -9,7 +9,7 @@ const SPRINT_SPEED = 7.6;
 const CROUCH_SPEED = 2.1;
 const SWIM_SPEED = 2.6;
 const GRAVITY = 22;
-const JUMP_VEL = 6.7;
+const JUMP_VEL = 8.2;
 
 export class Player {
   constructor(game, { x = 0, z = 0, heading = 0 } = {}) {
@@ -48,6 +48,7 @@ export class Player {
     this.interaction = null;
     this._footstepT = 0;
     this._lastGrounded = true;
+    this.standingOnVehicle = null;
     this._createMesh();
   }
 
@@ -103,6 +104,7 @@ export class Player {
     this.heading = heading;
     this.vy = 0;
     this.onGround = true;
+    this.standingOnVehicle = null;
     this.syncMesh(0.016);
   }
 
@@ -183,11 +185,16 @@ export class Player {
       this.heading = angleLerp(this.heading, camYaw + Math.PI, clamp(dt * 10, 0, 1));
     }
 
-    // Jump & gravity
+    // Jump & gravity. Vehicles are valid roof platforms: sample the car underfoot and
+    // land on its roof when falling onto it.
+    const support = this.game.getVehicleSupport?.(this.pos.x, this.pos.z, this.pos.y, this);
+    const groundY = support ? support.y : 0;
+    this.standingOnVehicle = support ? support.vehicle : null;
     if (this.swimming) {
       this.pos.y = damp(this.pos.y, -0.55, 6, dt);
       this.vy = 0;
       this.onGround = true;
+      this.standingOnVehicle = null;
       if (this.game.audio) { /* swimming ambience handled elsewhere */ }
     } else {
       if (input.justPressed('Space') || input.justPressed('virtualJump')) {
@@ -199,13 +206,14 @@ export class Player {
       }
       this.vy -= GRAVITY * dt;
       this.pos.y += this.vy * dt;
-      if (this.pos.y <= 0) {
+      if (this.pos.y <= groundY && this.vy <= 0.001) {
         if (!this._lastGrounded && this.vy < -5) this.game.audio?.play('land', { volume: 0.5 });
-        this.pos.y = 0;
+        this.pos.y = groundY;
         this.vy = 0;
         this.onGround = true;
       } else {
         this.onGround = false;
+        if (this.pos.y < 0) { this.pos.y = 0; this.vy = 0; this.onGround = true; }
       }
     }
     this._lastGrounded = this.onGround;
@@ -462,6 +470,7 @@ export class Player {
 
   enterVehicle(vehicle) {
     this.inVehicle = vehicle;
+    this.standingOnVehicle = null;
     vehicle.setDriver({ kind: 'player', entity: this });
     this.pos.set(vehicle.pos.x, 0, vehicle.pos.z);
     this.mesh.visible = false;
@@ -477,6 +486,7 @@ export class Player {
     if (!v) return null;
     const exitPos = position || this.game.findVehicleExit(v);
     this.inVehicle = null;
+    this.standingOnVehicle = null;
     if (v.driver && v.driver.entity === this) v.clearDriver();
     this.pos.set(exitPos.x, 0, exitPos.z);
     this.heading = v.heading;

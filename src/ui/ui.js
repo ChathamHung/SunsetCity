@@ -2,6 +2,7 @@
 import { Minimap } from './minimap.js';
 import { SaveSystem, DEFAULT_SETTINGS } from '../core/save.js';
 import { formatMoney, formatClock24, formatTime, clamp } from '../core/utils.js';
+import { GAME_VERSION_LABEL, GAME_VERSION_NAME } from '../data/version.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -63,7 +64,8 @@ export class UI {
       'activity', 'activity-kicker', 'activity-title', 'activity-desc',
       'click-overlay', 'fade', 'fps', 'cine-bars', 'damage-vignette', 'wanted-flash',
       'photo-mode', 'touch-ui', 'stick-move', 'touch-look', 'btn-touch-fire', 'btn-touch-aim',
-      'btn-touch-enter', 'btn-touch-sprint', 'btn-touch-jump', 'btn-touch-pause',
+      'btn-touch-enter', 'btn-touch-sprint', 'btn-touch-jump', 'btn-touch-pause', 'btn-touch-map',
+      'minimap-wrap', 'minimap-tap-hint', 'map-close', 'save-toast', 'save-toast-detail',
       'set-master', 'set-music', 'set-sfx', 'set-sensitivity', 'set-fov', 'set-quality',
       'set-invert', 'set-fps', 'set-subtitles', 'set-shake',
       'set-master-val', 'set-music-val', 'set-sfx-val', 'set-sensitivity-val', 'set-fov-val',
@@ -83,7 +85,7 @@ export class UI {
     this._buildMapLegend();
 
     const v = $('title-version');
-    if (v) v.textContent = 'v1.0 · BUILT FOR THE WEB';
+    if (v) v.textContent = `${GAME_VERSION_LABEL} · ${GAME_VERSION_NAME} · BUILT FOR THE WEB`;
     if (this.el['load-tip']) this.el['load-tip'].textContent = 'Loading...';
     this._t = 0;
     this._loading = true;
@@ -322,6 +324,20 @@ export class UI {
     this.el['map-zoom-out']?.addEventListener('click', () => { this.minimap?.zoomMap(-0.75); redraw(); });
     this.el['map-reset']?.addEventListener('click', () => { this.minimap?.resetMapZoom(); redraw(); });
     this.el['map-clear-marker']?.addEventListener('click', () => { this.game.clearWaypoint?.(); redraw(); });
+    this.el['map-close']?.addEventListener('click', () => this.game.closeMap?.());
+    // Tapping/clicking the minimap opens the city map (mobile requirement) instead of
+    // letting the look/fire layer swallow the tap.
+    const minimapTap = (e) => {
+      if (this.game.state !== 'playing') return;
+      e.preventDefault();
+      e.stopPropagation();
+      this.game.openMap?.();
+    };
+    const mapWrap = this.el['minimap-wrap'];
+    if (mapWrap) {
+      mapWrap.addEventListener('click', minimapTap);
+      mapWrap.addEventListener('touchstart', minimapTap, { passive: false });
+    }
     const canvas = this.el['map-canvas'];
     canvas?.addEventListener('wheel', (e) => {
       if (!this._mapVisible || !this.minimap) return;
@@ -929,6 +945,17 @@ export class UI {
       look?.addEventListener('pointercancel', end);
     }
 
+    // ---- MAP button (touch) ----
+    const mapBtn = this.el['btn-touch-map'];
+    if (mapBtn) {
+      const openMap = (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        this.game.openMap?.();
+      };
+      mapBtn.addEventListener(useTouch ? 'touchstart' : 'pointerdown', openMap, useTouch ? { passive: false } : undefined);
+    }
+
     // ---- action buttons ----
     const hold = (id, code) => {
       const el = $(id);
@@ -968,8 +995,39 @@ export class UI {
     hold('btn-touch-fire', 'virtualFire');
     hold('btn-touch-aim', 'virtualAim');
     hold('btn-touch-enter', 'virtualEnter');
-    hold('btn-touch-sprint', 'virtualSprint');
     hold('btn-touch-jump', 'virtualJump');
+
+    // Sprint is a tap-toggle: one thumb can arm it before using the joystick. In a car
+    // the same toggle is nitro/boost.
+    const sprintBtn = this.el['btn-touch-sprint'];
+    this._touchSprintOn = false;
+    if (sprintBtn) {
+      const toggleSprint = (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        this._touchSprintOn = !this._touchSprintOn;
+        input.setVirtual('virtualSprint', this._touchSprintOn);
+        sprintBtn.classList.toggle('active', this._touchSprintOn);
+      };
+      sprintBtn.addEventListener(useTouch ? 'touchstart' : 'pointerdown', toggleSprint, useTouch ? { passive: false } : undefined);
+    }
+
+    // Double-tap the joystick to jump without reaching for a button (especially useful
+    // while sprinting with the left thumb).
+    if (stick) {
+      let lastTap = 0;
+      const prevStart = stick.ontouchstart;
+      stick.addEventListener('touchstart', () => {
+        const now = performance.now();
+        const player = this.game.player;
+        if (now - lastTap < 330 && this.game.state === 'playing' && !player?.inVehicle) {
+          input.setVirtual('virtualJump', true);
+          setTimeout(() => input.setVirtual('virtualJump', false), 90);
+        }
+        lastTap = now;
+      }, { passive: true });
+      void prevStart;
+    }
 
     // ---- pause button ----
     const pauseBtn = this.el['btn-touch-pause'];
@@ -998,6 +1056,35 @@ export class UI {
   setTouchVisible(visible) {
     if (!this.isTouch) return;
     this.el['touch-ui'].classList.toggle('hidden', !visible);
+    if (!visible) this.resetTouchControls();
+  }
+
+  resetTouchControls() {
+    const input = this.game.input;
+    if (!input) return;
+    input.setTouchMove(0, 0);
+    for (const code of [...(input.virtual || [])]) input.setVirtual(code, false);
+    this._touchSprintOn = false;
+    this.el['btn-touch-sprint']?.classList.remove('active');
+  }
+
+  setTouchVehicleMode(inVehicle) {
+    if (!this.isTouch) return;
+    const mode = inVehicle ? 'vehicle' : 'foot';
+    if (this._touchVehicleMode === mode) return;
+    this._touchVehicleMode = mode;
+    if (this.el['btn-touch-enter']) this.el['btn-touch-enter'].textContent = inVehicle ? 'EXIT' : 'CAR';
+    if (this.el['btn-touch-jump']) this.el['btn-touch-jump'].textContent = inVehicle ? 'BRAKE' : 'JUMP';
+    if (this.el['btn-touch-sprint']) this.el['btn-touch-sprint'].textContent = inVehicle ? 'BOOST' : 'RUN';
+  }
+
+  showSaveToast(detail = '') {
+    const el = this.el['save-toast'];
+    if (!el) return;
+    if (this.el['save-toast-detail']) this.el['save-toast-detail'].textContent = detail;
+    el.classList.remove('hidden');
+    clearTimeout(this._saveToastTimer);
+    this._saveToastTimer = setTimeout(() => el.classList.add('hidden'), 2600);
   }
 
   /** Called once the world exists so the minimap can cache city map data. */

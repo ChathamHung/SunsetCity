@@ -15,11 +15,13 @@ import { TrafficSystem } from './entities/traffic.js';
 import { WantedSystem } from './entities/wanted.js';
 import { Pickups } from './gameplay/pickups.js';
 import { ProjectileSystem } from './gameplay/projectiles.js';
+import { InteractionMarkers } from './gameplay/interactionMarkers.js';
 import { MissionSystem } from './gameplay/missions.js';
 import { UI } from './ui/ui.js';
 import { WEAPONS, WEAPON_ORDER, GUN_SHOP } from './data/weapons.js';
 import { MISSIONS, MISSION_BY_ID, LOADING_TIPS } from './data/missions.js';
 import { formatMoney, clamp, damp, formatTime, RNG, createEventBus } from './core/utils.js';
+import { GAME_VERSION, GAME_VERSION_LABEL } from './data/version.js';
 import { Vehicle } from './entities/vehicle.js';
 
 const SETTINGS_DEFAULTS = DEFAULT_SETTINGS;
@@ -48,6 +50,8 @@ export class Game {
     this.scene = this.engine.scene;
     this.state = 'loading';
     this.ready = false;
+    this.version = GAME_VERSION;
+    this.versionLabel = GAME_VERSION_LABEL;
     this.time = 0;
     this.playTime = 0;
     this.money = 500;
@@ -148,6 +152,7 @@ export class Game {
     this.player.setHidden(true);
     this.combat = new Combat(this);
     this.projectiles = new ProjectileSystem(this);
+    this.markers = new InteractionMarkers(this);
     this.pickups = new Pickups(this);
     this.peds = new PedSystem(this, { max: 22 });
     this.traffic = new TrafficSystem(this, { max: 15 });
@@ -447,8 +452,17 @@ export class Game {
       finale: this._finale,
     };
     const ok = SaveSystem.save(data);
-    if (reason === 'manual') this.ui.notify(ok ? 'GAME SAVED' : 'SAVE FAILED', ok ? 'good' : 'bad');
-    if (ok) this._lastSave = data;
+    if (ok) {
+      this._lastSave = data;
+      if (reason === 'manual' || reason === 'safehouse' || reason === 'respawn') {
+        const missions = this.missions?.completed?.length || 0;
+        this.ui.showSaveToast?.(`${formatMoney(this.money)} · ${missions}/${MISSIONS.length} MISSIONS · ${this.collectedTapes.length}/10 MIXTAPES`);
+      } else if (reason === 'manual') {
+        this.ui.notify('SAVE FAILED', 'bad');
+      }
+    } else if (reason === 'manual') {
+      this.ui.notify('SAVE FAILED', 'bad');
+    }
     return ok;
   }
 
@@ -520,6 +534,7 @@ export class Game {
       `${missions}/${MISSIONS.length} story missions · ${s.tapesFound}/10 mixtapes`,
       `${Math.floor((s.playTime || 0) / 60)} min in the city · ${s.timesWasted} wasted`,
       `Wanted level: ${this.wanted?.level || 0}/5`,
+      `<span class="pause-version">SUNSET CITY ${GAME_VERSION_LABEL} · v${GAME_VERSION}</span>`,
     ].join('<br/>');
   }
 
@@ -653,6 +668,7 @@ export class Game {
     if (this.state !== 'playing') return;
     this.state = 'map';
     this._allowUnlockOverlay = false;
+    this.input.resetTransient?.();
     this.input.exitPointerLock();
     this.ui.showMap();
     this.ui.setTouchVisible(false);
@@ -664,9 +680,11 @@ export class Game {
     if (this.state !== 'map') return;
     this.state = 'playing';
     this._allowUnlockOverlay = true;
+    this.input.resetTransient?.();
     this.ui.hideMap();
     this._requestLockWithFallback();
     this.ui.setTouchVisible(this.ui.isTouch);
+    this.ui.setTouchVehicleMode?.(!!this.player?.inVehicle);
   }
 
   togglePhotoMode() {
@@ -941,8 +959,35 @@ export class Game {
     if (pushed && this.collision) this.collision.resolveCircle(p.pos, 0.4);
   }
 
+  /**
+   * Find a vehicle roof under the player's feet. Used by Player for stand-on-car support.
+   * Only accepted when the player is at/above the roof so walking into a car's side still
+   * collides normally.
+   */
+  getVehicleSupport(x, z, feetY, player = this.player) {
+    let best = null;
+    for (const v of this.vehicles) {
+      if (!v || v._removed || v === player?.inVehicle) continue;
+      const halfW = (v.size?.width || 1.9) / 2 + 0.18;
+      const halfL = (v.size?.length || 4.6) / 2 + 0.12;
+      const fwdX = Math.sin(v.heading), fwdZ = Math.cos(v.heading);
+      const rightX = Math.cos(v.heading), rightZ = -Math.sin(v.heading);
+      const dx = x - v.pos.x, dz = z - v.pos.z;
+      const lx = dx * rightX + dz * rightZ;
+      const lz = dx * fwdX + dz * fwdZ;
+      if (Math.abs(lx) > halfW || Math.abs(lz) > halfL) continue;
+      const roofY = Math.max(0.82, (v.size?.height || 1.4) * 0.9);
+      if (feetY < roofY - 0.34) continue;
+      if (!best || roofY > best.y) best = { vehicle: v, y: roofY };
+    }
+    return best;
+  }
+
   /** Resolve the player circle out of a car's oriented footprint. Returns world normal/depth. */
   _resolvePlayerVsVehicle(p, v) {
+    // A player standing on the roof (or falling onto it) must not be shoved sideways.
+    const roofY = Math.max(0.82, (v.size?.height || 1.4) * 0.9);
+    if (p.pos.y >= roofY - 0.12) return null;
     const fwdX = Math.sin(v.heading), fwdZ = Math.cos(v.heading);
     const rightX = Math.cos(v.heading), rightZ = -Math.sin(v.heading);
     const dx = p.pos.x - v.pos.x;
@@ -1036,13 +1081,19 @@ export class Game {
     // --- vehicle or on-foot player ---
     if (player.inVehicle) {
       const v = player.inVehicle;
+      const axes = input.moveAxes();
       let throttle = 0, steer = 0;
       if (input.isDown('KeyW')) throttle += 1;
       if (input.isDown('KeyS')) throttle -= 1;
       if (input.isDown('KeyA')) steer += 1;
       if (input.isDown('KeyD')) steer -= 1;
+      // Touch joystick: up/down drives, left/right steers (x is inverted to match A/D).
+      throttle = clamp(throttle + axes.y, -1, 1);
+      steer = clamp(steer - axes.x, -1, 1);
       const handbrake = input.isDown('Space') || input.isDown('virtualJump');
       const boost = input.sprintHeld();
+      player.aiming = input.aimHeld() && !player.dead;
+      player.sprinting = boost;
       v.setControls({ throttle, steer, handbrake, boost });
       v.update(dt);
       player.pos.set(v.pos.x, 0, v.pos.z);
@@ -1079,6 +1130,7 @@ export class Game {
     this.missions.update(dt);
     this.pickups.update(dt);
     this.projectiles.update(dt);
+    this.markers.update(dt);
     this.effects.update(dt);
     this._updateInteractions(dt);
     this.camera.update(dt, input);
@@ -1188,6 +1240,10 @@ export class Game {
     this.stats.vehiclesStolen++;
     if (this.world.nightFactor > 0.4) v.setHeadlights(true);
     this.ui.notify(v.mission ? `${v.missionLabel || 'MISSION VEHICLE'} ACQUIRED` : `${(v.meta?.label || 'VEHICLE').toUpperCase()} ACQUIRED`, 'good', 1800);
+    if (!this._driveByTipShown) {
+      this._driveByTipShown = true;
+      this.schedule(2.2, () => this.ui.notify('DRIVE-BY: FIRE to shoot · AIM to aim up (incl. at the police chopper)', 'info', 4200), 'driveby-tip');
+    }
     this.missions?.onPlayerEnteredVehicle?.(v);
     return true;
   }
@@ -1339,17 +1395,18 @@ export class Game {
     ui.setCollectibles(this.collectedTapes.length, this.tapeEntities.length || 10);
     ui.setMission(this.missions.active ? this.missions.getHudInfo() : null);
     ui.setSpeed(p.inVehicle && !p.inVehicle.destroyed ? p.inVehicle : null);
-    ui.setReticle(!!(p.aiming && !p.inVehicle && this.state === 'playing'));
+    ui.setTouchVehicleMode?.(!!p.inVehicle);
+    ui.setReticle(!!(p.aiming && this.state === 'playing'));
     ui.setScope?.(!!(p.aiming && !p.inVehicle && p.weapon?.scope));
     ui.setWaypointHud(this.getWaypointDistance());
     const wanted = this.wanted;
     if (wanted) {
       if (wanted.level > 0) {
         if (wanted.evading) {
-          const left = 1 + Math.max(0, Math.ceil((wanted.heat - 0.01) / 0.55));
+          const left = 1 + Math.max(0, Math.ceil((wanted.heat - 0.01) / (wanted.evadeDecayRate || 0.8)));
           ui.setWantedTimer(`SEARCHING — STAY HIDDEN ${left}s`);
         } else if (wanted.hiddenTime > 0) {
-          ui.setWantedTimer(`HIDING… ${Math.ceil(Math.max(0, 9 - wanted.hiddenTime))}s`);
+          ui.setWantedTimer(`HIDING… ${Math.ceil(Math.max(0, (wanted.evadeHoldTime || 5) - wanted.hiddenTime))}s`);
         } else {
           ui.setWantedTimer('POLICE ACTIVE');
         }
@@ -1392,21 +1449,21 @@ export class Game {
 
   onVehicleExploded(vehicle, source = {}) {
     const { x, z } = vehicle.pos;
+    const wasOccupied = this.player.inVehicle === vehicle;
     this.effects.spawnExplosion(x, 1.1, z, { size: 3.4 });
     this.audio.play('explosion', { volume: 0.9 });
     this.camera.shake(1.0, 0.8);
-    this.combat.explosionDamage(x, 1, z, 8, 95, { vehicle });
-    this.stats.crashes++;
-    if (source.player || vehicle.isPlayerCar || this.player.inVehicle === vehicle) {
-      this.wanted.reportCrime('explosion');
+    if (wasOccupied) {
+      // Eject first, then apply a survivable blast. Losing your car is expensive; it
+      // should not be an automatic death sentence.
+      this._parkVehicleAfterDeath(vehicle);
+      this._leaveVehicle(true);
+      this.player.takeDamage(18, { source: 'vehicle_explosion', vehicle });
     }
-    if (this.player.inVehicle === vehicle) {
-      this.player.takeDamage(500, { source: 'explosion' });
-      // god-mode players (and edge cases) still need to be ejected from a destroyed car
-      if (this.player.inVehicle === vehicle) {
-        this._parkVehicleAfterDeath(vehicle);
-        this._leaveVehicle(true);
-      }
+    this.combat.explosionDamage(x, 1, z, 8, 95, { vehicle, skipPlayer: wasOccupied });
+    this.stats.crashes++;
+    if (source.player || vehicle.isPlayerCar || wasOccupied) {
+      this.wanted.reportCrime('explosion');
     }
     this.scheduleWreckCleanup(vehicle, 18);
     // burning wreck smoke for a while
@@ -1504,7 +1561,7 @@ export class Game {
 
   debugLook(dx, dy) {
     this.camera.yaw -= dx;
-    this.camera.pitch = clamp(this.camera.pitch + dy, -0.38, 1.12);
+    this.camera.pitch = clamp(this.camera.pitch + dy, -1.15, 1.18);
   }
 
   debugStartMission(id) {
@@ -1584,6 +1641,7 @@ export class Game {
     const p = this.player;
     return {
       ready: this.ready,
+      version: this.version,
       state: this.state,
       money: this.money,
       health: p ? Math.round(p.health) : null,

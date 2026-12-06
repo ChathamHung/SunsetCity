@@ -156,6 +156,12 @@ kbd { font-family: var(--mono); }
 .menu-btn.danger:hover { color: var(--pink); }
 .title-foot { position: absolute; bottom: 3.5vh; left: 7vw; right: 7vw; display: flex; justify-content: space-between; align-items: center; font-family: var(--mono); font-size: 9px; letter-spacing: 0.17em; color: rgba(231, 217, 244, 0.4); }
 .title-warn { color: rgba(255, 47, 126, 0.55); }
+#title-version {
+  flex: 0 0 auto; white-space: nowrap; color: var(--cyan);
+  border: 1px solid rgba(57,245,213,0.35); background: rgba(57,245,213,0.06);
+  padding: 4px 8px; border-radius: 3px; font-size: 10px; letter-spacing: 0.14em;
+  text-transform: uppercase; text-shadow: 0 0 12px rgba(57,245,213,0.25);
+}
 .title-tagline { position: absolute; right: 7vw; bottom: 11vh; writing-mode: vertical-rl; font-family: var(--mono); font-size: 10px; letter-spacing: 0.42em; color: rgba(57,245,213,0.62); }
 
 /* ---------- pause / panels ---------- */
@@ -277,6 +283,8 @@ kbd { font-family: var(--mono); }
 #minimap-ring { position: absolute; inset: 0; border-radius: 50%; border: 1px solid rgba(255,255,255,0.2); pointer-events: none; box-shadow: inset 0 0 40px rgba(0,0,0,0.5); }
 #minimap-north { display: none; }
 #minimap-label { position: absolute; bottom: 12px; left: 0; right: 0; text-align: center; font-family: var(--mono); font-size: 9px; letter-spacing: 0.2em; color: rgba(255,255,255,0.75); text-shadow: 0 1px 4px #000; }
+#minimap-tap-hint { display: none; }
+#minimap-wrap { cursor: pointer; }
 
 .hud-br { position: absolute; right: 28px; bottom: 26px; display: flex; flex-direction: column; align-items: flex-end; gap: 12px; }
 .weapon-panel { display: flex; align-items: flex-end; gap: 14px; background: linear-gradient(270deg, rgba(10,6,18,0.7), transparent); padding: 8px 0 8px 26px; }
@@ -357,7 +365,9 @@ kbd { font-family: var(--mono); }
 
 /* ---------- map ---------- */
 .map-screen { z-index: 38; background: rgba(4,2,10,0.92); backdrop-filter: blur(10px); flex-direction: column; gap: 14px; }
-.map-top { position: absolute; top: 26px; left: 0; right: 0; display: flex; justify-content: space-between; padding: 0 4vw; font-family: var(--mono); letter-spacing: 0.2em; font-size: 11px; color: var(--cyan); }
+.map-top { position: absolute; top: 26px; left: 0; right: 0; display: flex; align-items: center; gap: 14px; padding: 0 4vw; font-family: var(--mono); letter-spacing: 0.2em; font-size: 11px; color: var(--cyan); }
+.map-title { flex: 0 0 auto; }
+.map-hint { flex: 1; text-align: center; color: rgba(220,240,255,0.7); }
 .map-frame { width: min(76vh, 80vw); height: min(76vh, 80vw); border: 1px solid rgba(255,255,255,0.16); border-radius: 5px; overflow: hidden; box-shadow: var(--shadow); }
 #map-canvas { width: 100%; height: 100%; display: block; }
 .map-legend { display: flex; gap: 22px; font-family: var(--mono); font-size: 9px; letter-spacing: 0.1em; color: var(--dim); flex-wrap: wrap; justify-content: center; }
@@ -374,6 +384,12 @@ kbd { font-family: var(--mono); }
 .map-btn.dim { opacity: 0.4; }
 .map-btn:disabled { opacity: 0.3; cursor: default; }
 .map-tip { font-family: var(--mono); font-size: 9px; letter-spacing: 0.1em; color: rgba(168,152,189,0.8); text-align: center; }
+.map-close {
+  display: block; margin-left: auto; pointer-events: auto; font-family: var(--mono);
+  font-size: 10px; letter-spacing: 0.1em; color: #043033; background: var(--cyan);
+  border: 0; border-radius: 3px; padding: 7px 12px; font-weight: 700;
+}
+.map-close:hover { filter: brightness(1.12); }
 
 /* ---------- death ---------- */
 .death-screen { z-index: 45; background: radial-gradient(90% 90% at 50% 50%, rgba(70, 4, 20, 0.55), rgba(2,1,6,0.94)); }
@@ -407,6 +423,29 @@ kbd { font-family: var(--mono); }
 #fps { position: absolute; top: 8px; left: 8px; z-index: 100; font-family: var(--mono); font-size: 10px; color: var(--cyan); background: rgba(0,0,0,0.5); padding: 3px 7px; }
 .toast-corner { position: absolute; right: 24px; bottom: 130px; display: flex; flex-direction: column; gap: 6px; align-items: flex-end; z-index: 12; pointer-events: none; }
 
+/* Clear save confirmation (manual save / safehouse / respawn). */
+.save-toast {
+  position: absolute; left: 50%; bottom: 18%; transform: translateX(-50%);
+  z-index: 60; display: flex; align-items: center; gap: 13px; pointer-events: none;
+  padding: 12px 22px 12px 14px; border: 1px solid rgba(57,245,213,0.45);
+  border-left: 3px solid var(--cyan); border-radius: 4px;
+  background: linear-gradient(100deg, rgba(4,20,22,0.94), rgba(10,6,18,0.88));
+  box-shadow: 0 10px 40px rgba(0,0,0,0.45), 0 0 34px rgba(57,245,213,0.12);
+  animation: save-pop 0.28s ease both;
+}
+.save-toast.hidden { display: none; }
+.save-toast-check {
+  width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center;
+  color: #031412; background: var(--cyan); font-size: 18px; font-weight: 900;
+  box-shadow: 0 0 16px rgba(57,245,213,0.5);
+}
+.save-toast-body { display: flex; flex-direction: column; gap: 1px; }
+.save-toast-kicker { font-family: var(--mono); font-size: 9px; letter-spacing: 0.18em; color: var(--cyan); font-weight: 700; }
+.save-toast-title { font-family: var(--display); font-size: 18px; letter-spacing: 0.06em; color: #fff; }
+.save-toast-detail { font-family: var(--mono); font-size: 9px; letter-spacing: 0.05em; color: var(--dim); }
+@keyframes save-pop { from { opacity: 0; transform: translate(-50%, 10px) scale(0.96); } to { opacity: 1; transform: translate(-50%, 0) scale(1); } }
+.pause-version { font-size: 9px !important; color: rgba(168,152,189,0.75) !important; letter-spacing: 0.08em; }
+
 @media (max-width: 760px) {
   .hud-tl { top: 14px; left: 14px; }
   .hud-tr { top: 14px; right: 16px; }
@@ -420,8 +459,14 @@ kbd { font-family: var(--mono); }
 
 /* Touch devices: lift the HUD above the virtual joystick/action buttons. */
 @media (pointer: coarse) {
-  .hud-bl { left: 10px; bottom: 176px; gap: 6px; }
-  #minimap-wrap { width: 126px; height: 126px; }
+  .hud-bl { left: 10px; bottom: 200px; gap: 6px; }
+  #minimap-wrap { width: 126px; height: 126px; pointer-events: auto; touch-action: manipulation; }
+  #minimap-tap-hint {
+    display: block; position: absolute; top: 6px; left: 50%; transform: translateX(-50%);
+    font-family: var(--mono); font-size: 7px; letter-spacing: 0.14em; color: #9ff6ff;
+    background: rgba(4,18,24,0.72); border: 1px solid rgba(87,232,255,0.35);
+    padding: 2px 6px; border-radius: 8px; pointer-events: none; white-space: nowrap;
+  }
   .vitals { width: 148px; }
   .hud-br { right: 10px; bottom: 178px; }
   #weapon-panel { padding: 4px 0 4px 14px; }
@@ -433,12 +478,24 @@ kbd { font-family: var(--mono); }
   .mission-objective { font-size: 11px; }
   .stick { left: 16px; bottom: 16px; width: 118px; height: 118px; }
   .stick-knob { width: 48px; height: 48px; }
-  .touch-btn.fire { right: 18px; bottom: 24px; width: 76px; height: 76px; }
-  .touch-btn.pause { top: 10px; width: 64px; height: 30px; font-size: 8px; }
-  #btn-touch-aim { right: 16px; bottom: 110px; width: 52px; height: 52px; }
-  #btn-touch-enter { right: 102px; bottom: 88px; width: 52px; height: 52px; }
-  #btn-touch-sprint { left: 150px; bottom: 20px; width: 52px; height: 52px; }
-  #btn-touch-jump { left: 150px; bottom: 86px; width: 52px; height: 52px; }
+  .touch-btn.fire { right: 18px; bottom: 24px; width: 78px; height: 78px; font-size: 12px; }
+  .touch-btn.pause { left: 50%; top: 10px; transform: translateX(-50%); width: 64px; height: 30px; font-size: 8px; }
+  #btn-touch-map {
+    left: calc(50% - 102px); top: 10px; transform: none; width: 54px; height: 30px;
+    border-radius: 15px; font-size: 8px; letter-spacing: 0.12em; background: rgba(8,5,16,0.62);
+  }
+  #btn-touch-aim { right: 16px; bottom: 116px; width: 54px; height: 54px; }
+  #btn-touch-enter { right: 100px; bottom: 92px; width: 54px; height: 54px; }
+  /* Movement buttons live with the left thumb; sprint is a tap-toggle so it can be
+     armed without holding a second finger on the same hand. */
+  #btn-touch-sprint {
+    left: 20px; bottom: 146px; width: 56px; height: 34px; border-radius: 17px;
+    font-size: 9px; letter-spacing: 0.1em;
+  }
+  #btn-touch-sprint.active { background: rgba(57,245,213,0.28); border-color: var(--cyan); color: #031412; box-shadow: 0 0 18px rgba(57,245,213,0.35); }
+  #btn-touch-jump { left: 148px; bottom: 18px; width: 54px; height: 54px; }
+  #btn-touch-map, #btn-touch-pause { touch-action: manipulation; }
+  .save-toast { bottom: 28%; }
   .subtitle { bottom: 24%; max-width: 92vw; padding: 8px 12px; }
   .subtitle-text { font-size: 13px; }
   .prompt { bottom: 32%; }
@@ -448,6 +505,8 @@ kbd { font-family: var(--mono); }
   .title-inner { padding: 0 6vw; gap: 2.5vh; }
   .title-foot { position: static; margin-top: 3vh; flex-direction: column; gap: 6px; font-size: 8px; text-align: center; }
   .title-tagline { display: none; }
+  .map-hint { display: none; }
+  #title-version { font-size: 9px; letter-spacing: 0.08em; }
   .menu { width: 100%; }
   .menu-btn .menu-label { font-size: 19px; }
   .click-hint { max-width: 80vw; line-height: 1.6; }

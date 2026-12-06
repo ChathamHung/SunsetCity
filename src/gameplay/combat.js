@@ -105,8 +105,18 @@ export class Combat {
     const vehicle = player.inVehicle;
     if (!vehicle) return;
     const camYaw = this.game.camera.yaw;
-    const origin = new THREE.Vector3(vehicle.pos.x, 1.15, vehicle.pos.z);
-    const dir = spreadDirection(new THREE.Vector3(-Math.sin(camYaw), 0, -Math.cos(camYaw)).normalize(), weaponDef.spread * 1.9);
+    const origin = new THREE.Vector3(vehicle.pos.x, (vehicle.pos.y || 0) + 1.15, vehicle.pos.z);
+    // When aiming from inside the car, use the camera's pitch to elevate the shot so the
+    // player can shoot at rooftops, street signs and the police helicopter.
+    let elev = 0;
+    if (player.aiming) {
+      const aimHeight = Math.max(0, 1.25 + (0.17 - (this.game.camera.pitch || 0.17)) * 26 - 1.15);
+      elev = Math.atan2(aimHeight, 28);
+      elev = Math.max(-0.35, Math.min(1.12, elev));
+    }
+    const cosE = Math.cos(elev);
+    const aimDir = new THREE.Vector3(-Math.sin(camYaw) * cosE, Math.sin(elev), -Math.cos(camYaw) * cosE).normalize();
+    const dir = spreadDirection(aimDir, weaponDef.spread * 1.9);
     const muzzle = this.driveByMuzzle(vehicle);
     const result = this.trace(origin, dir, weaponDef.range, (t) => this.isPlayerFriendlyTarget(t, player, vehicle));
     const end = result.point;
@@ -136,6 +146,10 @@ export class Combat {
         list.push({ kind: 'vehicle', entity: v, radius: Math.max(1.1, (v.size?.width || 1.9) * 0.62), height: (v.size?.height || 1.5) * 1.2, display: 'vehicle' });
       }
     }
+    const heli = game.wanted?.heli;
+    if (heli && !heli.destroyed) {
+      list.push({ kind: 'heli', entity: heli, radius: 3.3, height: 4.2, display: 'helicopter' });
+    }
     return list;
   }
 
@@ -159,13 +173,23 @@ export class Combat {
     for (const t of targets) {
       if (isIgnored(t)) continue;
       const entity = t.entity;
-      const px = entity.pos.x, pz = entity.pos.z;
-      const baseY = entity.pos.y || 0;
-      const bodyY = baseY + t.height * 0.52;
-      const headY = baseY + t.height * 0.92;
+      let px, pz, baseY, bodyY, headY;
+      if (t.kind === 'heli') {
+        const hp = entity.group.position;
+        px = hp.x; pz = hp.z; baseY = hp.y;
+        bodyY = hp.y; headY = hp.y;
+      } else {
+        px = entity.pos.x; pz = entity.pos.z;
+        baseY = entity.pos.y || 0;
+        bodyY = baseY + t.height * 0.52;
+        headY = baseY + t.height * 0.92;
+      }
       let hitT = -1;
       let part = 'body';
-      if (t.kind === 'vehicle') {
+      if (t.kind === 'heli') {
+        const d = raySphere(origin.x, origin.y, origin.z, dir.x, dir.y, dir.z, px, bodyY, pz, t.radius);
+        if (d >= 0) { hitT = d; part = 'body'; }
+      } else if (t.kind === 'vehicle') {
         const d = raySphere(origin.x, origin.y, origin.z, dir.x, dir.y, dir.z, px, baseY + 0.72, pz, t.radius);
         if (d >= 0) { hitT = d; part = 'vehicle'; }
       } else {
@@ -193,8 +217,18 @@ export class Combat {
     }
     const { entity, part } = result;
     const cam = this.game.camera;
+    if (result.type === 'heli') {
+      const dmg = weaponDef.damage * (weaponDef.pellets || 1) * (weaponDef.id === 'sniper' ? 1.35 : 0.9);
+      this.game.wanted?.damageHeli(dmg, { player: true, weapon: weaponDef.id });
+      this.game.effects.spawnImpact(result.point.x, result.point.y, result.point.z, null, 8, 0xffd28a);
+      this.game.audio?.play('hit', { volume: 0.4 });
+      this.game.ui?.hitmarker(false);
+      this.game.wanted?.reportCrime('cop_assault');
+      cam?.addRecoil(weaponDef.recoil * 0.5);
+      return;
+    }
     if (result.type === 'vehicle') {
-      const dmg = weaponDef.damage * (weaponDef.pellets || 1) * 0.7;
+      const dmg = weaponDef.damage * (weaponDef.pellets || 1) * 0.4;
       entity.damage(dmg, { source: 'player', weapon: weaponDef.id, byPlayer: true, fromPlayer: true });
       this.game.effects.spawnImpact(result.point.x, result.point.y, result.point.z, null, 6, 0xffd28a);
       this.game.audio?.play('hit', { volume: 0.3 });
@@ -289,13 +323,17 @@ export class Combat {
     const game = this.game;
     const player = game.player;
     if (!player) return;
-    if (player.inVehicle) {
-      const v = player.inVehicle;
-      const d = Math.hypot(v.pos.x - x, v.pos.z - z);
-      if (d < radius) v.damage(maxDamage * (1 - d / radius) * 1.2, source);
-    } else {
-      const d = Math.hypot(player.pos.x - x, player.pos.z - z);
-      if (d < radius) player.takeDamage(maxDamage * (1 - d / radius), { explosion: true });
+    // The vehicle explosion path ejects the driver first and applies its own controlled
+    // damage; skip the generic player blast so a blown-up car is survivable.
+    if (!source.skipPlayer) {
+      if (player.inVehicle) {
+        const v = player.inVehicle;
+        const d = Math.hypot(v.pos.x - x, v.pos.z - z);
+        if (d < radius) v.damage(maxDamage * (1 - d / radius) * 1.2, source);
+      } else {
+        const d = Math.hypot(player.pos.x - x, player.pos.z - z);
+        if (d < radius) player.takeDamage(maxDamage * (1 - d / radius), { explosion: true });
+      }
     }
     for (const ped of game.peds?.list || []) {
       if (!ped.alive) continue;

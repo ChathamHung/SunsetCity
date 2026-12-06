@@ -80,8 +80,8 @@ export class Hostile {
     this.hitFlash = Math.max(0, this.hitFlash - dt * 3);
     if (!this.alive) {
       this.deadTimer += dt;
-      this.mesh.rotation.z = damp(this.mesh.rotation.z, Math.PI * 0.48, 6, dt);
-      this.mesh.position.y = damp(this.mesh.position.y, 0.18, 6, dt);
+      this.mesh.rotation.z = damp(this.mesh.rotation.z, this._deathTilt ?? Math.PI / 2, 8, dt);
+      this.mesh.position.y = damp(this.mesh.position.y, this._deathGroundY ?? 0.15, 8, dt);
       return;
     }
     const player = this.game.player;
@@ -190,8 +190,23 @@ export class Hostile {
     if (!this.alive) return;
     this.alive = false;
     this.deadTimer = 0;
-    this.mesh.rotation.x = (Math.random() - 0.5) * 1.2;
+    this._deathTilt = (Math.random() < 0.5 ? -1 : 1) * Math.PI / 2;
+    this.mesh.rotation.set((Math.random() - 0.5) * 0.16, this.heading, this._deathTilt);
+    this.mesh.position.y = 0.15;
+    this._deathGroundY = 0.15;
+    const limbs = this.limbs || {};
+    const slack = () => (Math.random() - 0.5) * 0.7;
+    if (limbs.leftArm) { limbs.leftArm.rotation.x = -1.15 + slack(); limbs.leftArm.rotation.z = -0.4; }
+    if (limbs.rightArm) { limbs.rightArm.rotation.x = -1.0 + slack(); limbs.rightArm.rotation.z = 0.45; }
+    if (limbs.leftLeg) { limbs.leftLeg.rotation.x = 0.25 + slack() * 0.4; limbs.leftLeg.rotation.z = -0.07; }
+    if (limbs.rightLeg) { limbs.rightLeg.rotation.x = -0.2 + slack() * 0.4; limbs.rightLeg.rotation.z = 0.07; }
     if (this.gunProp) this.gunProp.visible = false;
+    try {
+      this.mesh.updateMatrixWorld(true);
+      const box = new THREE.Box3().setFromObject(this.mesh);
+      if (Number.isFinite(box.min.y)) this._deathGroundY = this.mesh.position.y + (0.045 - box.min.y);
+      this.mesh.position.y = this._deathGroundY;
+    } catch { /* fallback to the nominal height */ }
     if (source.fromPlayer) {
       this.game.pickups?.spawnCash(this.pos.x, this.pos.z, this.kind === 'cop' ? 45 : 60);
       if (Math.random() < 0.5) this.game.pickups?.spawnAmmo(this.pos.x + 0.6, this.pos.z, 12);

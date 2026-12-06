@@ -1,5 +1,5 @@
 # SUNSET CITY
-### A neon crime saga — an original, fully playable 3D open-world game in your browser
+### v1.2 “The Afterglow Update” — an original, fully playable 3D open-world game in your browser
 
 **SUNSET CITY** is a GTA-style open-world crime sandbox built from scratch with Three.js:
 a procedurally generated neon coastal city, third-person driving and shooting, traffic,
@@ -18,7 +18,46 @@ project's code. No assets or content from GTA or any other game are used.
 ![City map with zoom and waypoints](screenshots/city-map-waypoints.png)
 ![Cheat menu](screenshots/cheat-menu.png)
 ![Sniper scope](screenshots/sniper-scope.png)
+![Gun shop interaction highlight](screenshots/gunshop-highlight.png)
+![Police helicopter](screenshots/helicopter-v12.png)
+![NPC death pose](screenshots/npc-death-pose.png)
+![Save complete message](screenshots/save-complete.png)
 ![Mobile touch controls](screenshots/mobile.png)
+![Mobile landscape controls](screenshots/mobile-landscape.png)
+
+---
+
+## What's new in v1.2 — The Afterglow Update
+
+**Bug fixes**
+- **Tougher vehicles:** road cars take ~2.4× more damage and crash damage is roughly halved;
+  destroying your car now ejects you with a survivable blast instead of an instant death.
+- **Gun shop / hospital / safehouse highlights:** pulsing neon pads, light columns and
+  floating labels mark interaction areas so the **E** prompt is never a mystery again.
+- **Stand on cars:** jump onto a vehicle roof, walk around on it, and drop off the edge.
+- **Wanted rebalanced:** 68 m separation and 5 s hidden (down from 92 m / 9 s), shorter
+  search windows, no passive cooldown while police are actively pursuing.
+- **NPC traffic no longer phases through itself:** cars brake earlier, keep spacing, spawn
+  clear of each other and are physically separated at intersections.
+- **Map zoom movement fixed:** transient input is cleared when the map opens/closes, and a
+  dedicated **CLOSE** button plus minimap-tap opening make the map safe on every device.
+- **Dead NPCs collapse flat on the pavement** with a grounded, limp pose instead of freezing
+  upright or floating.
+- **Rebuilt police helicopter** with a proper fuselage, glazed cockpit, tail boom, four-blade
+  main rotor, tail rotor, skids, POLICE livery, nav lights and searchlight.
+- **Mobile controls rebuilt:** RUN is now a one-tap sprint/boost toggle placed with the left
+  thumb; JUMP is on the movement side; FIRE/AIM/CAR form the right-thumb cluster; the
+  joystick now drives vehicles; tap the minimap (or the MAP button) to open the map.
+
+**New features**
+- **Drive-by aiming/shooting:** press AIM inside a car to elevate your aim (and see the
+  reticle); FIRE shoots over the hood. This also lets you shoot at rooftop targets.
+- **The police helicopter is now shootable.** Aim up, put the reticle on it, and bring it
+  down for a cash reward. It respawns after a search cooldown.
+- **SAVE COMPLETE toast** with cash/mission/mixtape stats after manual, safehouse and
+  respawn saves.
+- **Version on the title screen and pause screen** (`v1.2` / `1.2.0`), sourced from one
+  version module and bumped with every release.
 
 ---
 
@@ -48,9 +87,9 @@ project's code. No assets or content from GTA or any other game are used.
 - **Map upgrades:** mouse-wheel / +/- zoom, click-to-place waypoints, clear-waypoint button,
   waypoint distance HUD, dashed route line on the full map and edge-clamped compass marker
   on the minimap.
-- **Harder wanted system:** police must be genuinely evaded — you need 92 m of separation
-  and 9 s out of sight before stars start cooling, every star drop imposes a search window,
-  and there is no passive cooldown while officers are in pursuit.
+- **Harder wanted system:** police must be genuinely evaded — every star drop imposes a
+  search window and there is no passive cooldown while officers are in pursuit.
+  *(v1.2 rebalances this to a fair 68 m / 5 s escape window; see above.)*
 
 ---
 
@@ -93,8 +132,9 @@ click once more to capture the mouse for camera control. **Esc** opens the pause
   animated ocean, neon storefronts, street lamps, window lights and traffic lights.
 - A lively street scene: traffic drives the road network and brakes for obstacles;
   pedestrians walk their blocks and scatter when shots ring out.
-- A live minimap that rotates with your view, plus a full city map on **M** with zoom
-  and custom waypoint markers.
+- A live minimap that rotates with your view, plus a full city map on **M** (or by tapping
+  the minimap on touch devices) with zoom, a CLOSE button and custom waypoint markers.
+- Glowing interaction pads at the gun shop, hospital and safehouse.
 
 ### You
 - On foot: walk, sprint, jump, crouch, swim, aim over the shoulder, fire, reload,
@@ -102,12 +142,14 @@ click once more to capture the mouse for camera control. **Esc** opens the pause
   grenade launcher**.
 - Driving: arcade handling with grip/drift, handbrake, boost, engine sound, body roll,
   damage, headlights and horns. Enter/steal any vehicle with **F**. Cars are solid —
-  you cannot walk through them, and impacts are handled once with a cooldown rather
-  than damaging you every frame.
+  you cannot walk through them, impacts use a damage cooldown, and you can jump/stand
+  on their roofs. Vehicles are tough enough to survive a real firefight.
+- **Drive-by combat:** aim (RMB / AIM) and fire (LMB / FIRE) from inside a car; aim can be
+  elevated to hit rooftops and the police helicopter.
 - Health, armour, cash, weapons and hidden stashes of ammo at shops/hospital.
-- Wanted level 1–5: police cruisers, officers on foot and a searchlight helicopter at
-  4+ stars. Stars are hard to lose — break 92 m of distance, stay hidden for 9 seconds,
-  then survive repeated police search windows; there is no easy passive cooldown.
+- Wanted level 1–5: police cruisers, officers on foot and a shootable searchlight helicopter
+  at 4+ stars. Break 68 m, stay hidden for 5 seconds and survive short search windows to
+  cool stars — there is no easy passive cooldown in active pursuit.
 - Wanton violence has consequences, and also rewards: dead NPCs drop cash, and the
   hospitals charge for patching you up.
 
@@ -126,8 +168,11 @@ finale that unlocks free roam.
 
 ### Side content & systems
 - **10 hidden mixtapes** across the city, with a big bonus for finding all of them.
-- Gun shop (six weapons, ammo, armour), hospital treatment, safehouse save + rest.
+- Gun shop (six weapons, ammo, armour), hospital treatment, safehouse save + rest —
+  all marked with glowing neon interaction pads.
 - Money, hospital bills on death, hard-to-shake wanted levels and hidden escapes.
+- A **SAVE COMPLETE** confirmation toast whenever progress is written.
+- Shootable police helicopter with a destruction reward and respawn cooldown.
 - **Cheat menu** in the pause screen (god mode, infinite ammo, all weapons, money,
   wanted toggles, time of day, vehicle spawning, landmark teleport).
 - **Full city map** with zoom (wheel/buttons/keys), click-to-set waypoints, a waypoint
@@ -153,7 +198,7 @@ finale that unlocks free roam.
 | **RMB** | aim down sights | **V** | horn |
 | **LMB** | fire | **LMB** | drive-by fire |
 | **R** | reload | **F** | exit vehicle |
-| **1 – 6** | switch weapon | | |
+| **1 – 6** | switch weapon | **RMB** | aim drive-by up |
 | **F** | enter / steal vehicle | | |
 | **E** | interact (shops, safehouse) | | |
 | **Esc** | pause → Cheats | | |
@@ -163,9 +208,11 @@ finale that unlocks free roam.
 | **P** | photo mode | | |
 
 Gamepads are partially supported (sticks/triggers/face buttons).
-On touch devices, an on-screen joystick, look pad, FIRE/AIM/CAR/RUN/JUMP buttons
-and a PAUSE button appear in play. The game requests fullscreen on start; if your
-browser blocks it, use **Pause → Fullscreen**.
+On touch devices: **left thumb** joystick; **RUN** above it is a tap-toggle for sprint
+(on foot) / boost (in a car); **JUMP/BRAKE** sits beside the joystick; **FIRE**, **AIM**
+and **CAR/EXIT** form the right-thumb cluster. Tap the **minimap** or the **MAP** button
+to open the city map; the map has a CLOSE button. The game requests fullscreen on start;
+if your browser blocks it, use **Pause → Fullscreen**.
 
 Weapons: **1** pistol · **2** SMG-9 · **3** shotgun · **4** carbine ·
 **5** marksman rifle (sniper scope) · **6** grenade launcher.
@@ -221,6 +268,10 @@ npm run test:fixes        # solid cars, ghost/wreck cleanup, pointer-lock ESC, m
                           # wanted difficulty, new weapons (sniper scope + grenade), cheat menu
 npm run test:mobile       # mobile fullscreen + pause button, joystick all directions, look pad,
                           # CAR button, touch fire, touch layout
+npm run test:v12          # v1.2: vehicle durability/blast survival, car roofs, traffic spacing,
+                          # wanted rebalance, gun-shop marker, heli targeting, drive-by, save toast
+npm run test:v12:mobile   # v1.2 touch layout, minimap tap/map close, vehicle joystick drive,
+                          # RUN toggle, in-car firing
 npm run test:visual       # capture a fresh set of QA screenshots into shots/qa
 ```
 
@@ -232,10 +283,11 @@ representative of a GPU-accelerated browser.
 
 Latest status: **all suites green** — 28/28 core checks, 24/24 mission checks,
 19/19 interaction checks, 18/18 combat checks, 17/17 flow checks, 29/29 v1.1 fix-suite
-checks, 14/14 mobile checks, plus helicopter and full visual QA checks. The game has
-been exercised end-to-end in headless Chrome: boot → menu → mission → save → reload →
-continue → death/respawn → helicopter chase → finale → free roam, plus real-touch
-joystick/look/pause/fire interactions on a mobile viewport.
+checks, 14/14 mobile checks, 20/20 v1.2 desktop checks, 16/16 v1.2 mobile checks, plus
+helicopter and full visual QA checks. The game has been exercised end-to-end in headless
+Chrome: boot → menu → mission → save → reload → continue → death/respawn → helicopter
+chase → shoot down helicopter → finale → free roam, plus real-touch joystick/look/pause/
+fire, vehicle driving, minimap-to-map and map-close interactions on mobile viewports.
 
 ---
 

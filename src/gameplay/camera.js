@@ -59,21 +59,22 @@ export class ThirdPersonCamera {
       this.yaw -= m.dx * sens;
       const invert = settings.invertY ? -1 : 1;
       this.pitch += m.dy * sens * invert;
-      this.pitch = clamp(this.pitch, -0.38, 1.12);
+      this.pitch = clamp(this.pitch, -1.15, 1.18);
       this.lastMouseInput = 0;
     } else {
       this.lastMouseInput += dt;
     }
     this.recoil = damp(this.recoil, 0, 8, dt);
 
-    // auto align behind vehicle when driving and not looking around
-    if (vehicle && this.lastMouseInput > 1.0 && vehicle.speedMps > 1.5) {
+    // auto align behind vehicle when driving and not looking around; never fight the
+    // player while they are aiming a drive-by shot upward
+    if (vehicle && !player?.aiming && this.lastMouseInput > 1.0 && vehicle.speedMps > 1.5) {
       const behind = vehicle.heading + Math.PI;
       this.yaw = dampAngle(this.yaw, behind, 2.2, dt);
       this.pitch = damp(this.pitch, 0.2, 1.5, dt);
     }
 
-    const aiming = !!(player && !vehicle && player.aiming && this.game.state === 'playing');
+    const aiming = !!(player && player.aiming && this.game.state === 'playing');
     this.aimBlend = damp(this.aimBlend, aiming ? 1 : 0, 12, dt);
 
     const speed = vehicle ? vehicle.speedMps : 0;

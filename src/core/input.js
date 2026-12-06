@@ -165,6 +165,16 @@ export class Input {
 
   // -------- touch API (called by UI touch controls) --------
   setTouchMove(x, y) { this.touchMove.x = x; this.touchMove.y = y; }
+
+  /** Drop transient look/click/touch state when a modal screen opens or closes. */
+  resetTransient() {
+    this.mouse.dx = 0; this.mouse.dy = 0;
+    this.mouse.wheel = 0;
+    this.mouse.left = false; this.mouse.right = false;
+    this.mouse.leftPressed = false; this.mouse.rightPressed = false;
+    this.touchMove.x = 0; this.touchMove.y = 0;
+    this.virtual.clear();
+  }
   addLook(dx, dy) { this.mouse.dx += dx; this.mouse.dy += dy; }
   setVirtual(code, down) {
     if (down) {

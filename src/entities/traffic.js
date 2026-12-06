@@ -22,19 +22,27 @@ export class TrafficSystem {
 
   spawnCar(initial = false) {
     if (!this.loops.length) return null;
-    const loopIndex = Math.floor(Math.random() * this.loops.length);
-    const loop = this.loops[loopIndex];
-    if (!loop?.points?.length) return null;
-    const idx = Math.floor(Math.random() * loop.points.length);
-    const pt = loop.points[idx];
-    const next = loop.points[(idx + 1) % loop.points.length];
-    const heading = Math.atan2(next.x - pt.x, next.z - pt.z);
     const player = this.game.player;
-    if (!initial && player) {
-      const d = Math.hypot(pt.x - player.pos.x, pt.z - player.pos.z);
-      if (d < 55 || d > 220) return null;
+    let loop = null, idx = 0, pt = null, heading = 0;
+    // Try several lane points; never spawn a fresh traffic car on top of another one.
+    for (let attempt = 0; attempt < 14; attempt++) {
+      const loopIndex = Math.floor(Math.random() * this.loops.length);
+      const candidate = this.loops[loopIndex];
+      if (!candidate?.points?.length) continue;
+      const ci = Math.floor(Math.random() * candidate.points.length);
+      const cp = candidate.points[ci];
+      const next = candidate.points[(ci + 1) % candidate.points.length];
+      if (!initial && player) {
+        const d = Math.hypot(cp.x - player.pos.x, cp.z - player.pos.z);
+        if (d < 55 || d > 220) continue;
+      }
+      if (this.game.collision.isBlockedAt(cp.x, cp.z, 1.6)) continue;
+      if ([...this.cars, ...this.game.vehicles].some((v) => v && !v._removed && Math.hypot(v.pos.x - cp.x, v.pos.z - cp.z) < 9)) continue;
+      loop = candidate; idx = ci; pt = cp;
+      heading = Math.atan2(next.x - cp.x, next.z - cp.z);
+      break;
     }
-    if (this.game.collision.isBlockedAt(pt.x, pt.z, 1.6)) return null;
+    if (!loop) return null;
     const model = TRAFFIC_MODELS[Math.floor(Math.random() * TRAFFIC_MODELS.length)];
     const vehicle = new Vehicle(this.game, {
       model,
@@ -87,6 +95,7 @@ export class TrafficSystem {
       }
       this._drive(car, dt, player);
     }
+    this._resolveTrafficOverlaps();
 
     // despawn / recycle far cars
     for (const car of [...this.cars]) {
@@ -139,13 +148,16 @@ export class TrafficSystem {
       }
     }
 
-    // keep spacing from car ahead in same loop
-    const sameLoop = this._loopCars.get(t.loop) || [];
-    for (const other of sameLoop) {
+    // keep spacing from any car ahead, not just same-loop neighbours (intersections are
+    // where two loops meet and where cars used to drive through each other)
+    for (const other of this.cars) {
       if (other === car) continue;
       const ox = other.pos.x - car.pos.x, oz = other.pos.z - car.pos.z;
       const d = Math.hypot(ox, oz);
-      if (d < 8 && (ox * fwd.x + oz * fwd.z) > 0) { throttle = Math.min(throttle, -0.2); }
+      if (d < 11 && (ox * fwd.x + oz * fwd.z) > 0) {
+        throttle = Math.min(throttle, d < 6.5 ? -1 : -0.35);
+        if (d < 6.5) handbrake = true;
+      }
     }
 
     // stuck recovery
@@ -170,6 +182,32 @@ export class TrafficSystem {
     car.setHeadlights(this.game.world?.nightFactor > 0.45);
   }
 
+  /** Push apart any traffic cars that end up sharing the same patch of road. */
+  _resolveTrafficOverlaps() {
+    for (let i = 0; i < this.cars.length; i++) {
+      const a = this.cars[i];
+      if (!a || a._removed) continue;
+      for (let j = i + 1; j < this.cars.length; j++) {
+        const b = this.cars[j];
+        if (!b || b._removed) continue;
+        let dx = b.pos.x - a.pos.x, dz = b.pos.z - a.pos.z;
+        let d = Math.hypot(dx, dz);
+        const radiusSum = (a.radius || 2.2) + (b.radius || 2.2);
+        const lengthSum = ((a.size?.length || 4.6) + (b.size?.length || 4.6)) * 0.5 * 0.95;
+        const minD = Math.max(radiusSum, Math.min(5.6, lengthSum));
+        if (d > minD || d < 1e-5) continue;
+        if (d < 1e-3) { dx = 0.01; dz = 0; d = 0.01; }
+        const nx = dx / d, nz = dz / d;
+        const overlap = minD - d;
+        a.pos.x -= nx * overlap * 0.5; a.pos.z -= nz * overlap * 0.5;
+        b.pos.x += nx * overlap * 0.5; b.pos.z += nz * overlap * 0.5;
+        // Kill some of the closing velocity so they don't instantly re-merge next frame.
+        a.vf *= 0.55; b.vf *= 0.55;
+        a.syncMesh(0); b.syncMesh(0);
+      }
+    }
+  }
+
   _aheadObstacle(car, fwd) {
     let best = null;
     const check = (x, z, radius) => {
@@ -190,6 +228,10 @@ export class TrafficSystem {
       check(ped.pos.x, ped.pos.z, 0.5);
     }
     for (const copCar of this.game.wanted?.copCars || []) check(copCar.pos.x, copCar.pos.z, 2.2);
+    for (const other of this.cars) {
+      if (other === car || other._removed) continue;
+      check(other.pos.x, other.pos.z, 2.2);
+    }
     return best;
   }
 

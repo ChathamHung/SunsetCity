@@ -62,9 +62,9 @@ export class Ped {
     this.hitFlash = Math.max(0, this.hitFlash - dt * 3);
     if (!this.alive) {
       this.deadTimer += dt;
-      // fall over
-      this.mesh.rotation.z = damp(this.mesh.rotation.z, Math.PI * 0.48, 6, dt);
-      this.mesh.position.y = damp(this.mesh.position.y, 0.18, 6, dt);
+      // settle into a flat, limp corpse pose (rotation was set immediately on death)
+      this.mesh.rotation.z = damp(this.mesh.rotation.z, this._deathTilt ?? Math.PI / 2, 8, dt);
+      this.mesh.position.y = damp(this.mesh.position.y, this._deathGroundY ?? 0.15, 8, dt);
       return;
     }
 
@@ -162,8 +162,27 @@ export class Ped {
     this.alive = false;
     this.state = 'dead';
     this.deadTimer = 0;
-    const vx = (Math.random() - 0.5) * 1.2;
-    this.mesh.rotation.x = vx;
+    this._deathTilt = (Math.random() < 0.5 ? -1 : 1) * Math.PI / 2;
+    // Instant, readable ragdoll-ish collapse: flat on the ground, limbs slack instead of
+    // keeping the walking pose. The old code eased a standing rig onto its side, which
+    // could look upright for several frames (and wrong forever for stopped animations).
+    this.mesh.rotation.set((Math.random() - 0.5) * 0.16, this.heading, this._deathTilt);
+    this.mesh.position.y = 0.15;
+    this._deathGroundY = 0.15;
+    const limbs = this.limbs || {};
+    const slack = () => (Math.random() - 0.5) * 0.7;
+    if (limbs.leftArm) { limbs.leftArm.rotation.x = -1.1 + slack(); limbs.leftArm.rotation.z = -0.35; }
+    if (limbs.rightArm) { limbs.rightArm.rotation.x = -1.0 + slack(); limbs.rightArm.rotation.z = 0.4; }
+    if (limbs.leftLeg) { limbs.leftLeg.rotation.x = 0.22 + slack() * 0.4; limbs.leftLeg.rotation.z = -0.08; }
+    if (limbs.rightLeg) { limbs.rightLeg.rotation.x = -0.18 + slack() * 0.4; limbs.rightLeg.rotation.z = 0.06; }
+    if (limbs.torso) limbs.torso.rotation.x = 0;
+    // Drop the rotated corpse until its lowest point sits just above the pavement.
+    try {
+      this.mesh.updateMatrixWorld(true);
+      const box = new THREE.Box3().setFromObject(this.mesh);
+      if (Number.isFinite(box.min.y)) this._deathGroundY = this.mesh.position.y + (0.045 - box.min.y);
+      this.mesh.position.y = this._deathGroundY;
+    } catch { /* fallback to the nominal height */ }
     // cash drop (peds carry a little)
     if (source.byPlayer) {
       this.game.pickups?.spawnCash(this.pos.x, this.pos.z, 22 + Math.floor(Math.random() * 55));

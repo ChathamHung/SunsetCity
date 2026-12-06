@@ -57,7 +57,9 @@ export class Vehicle {
     this.steerSmooth = 0;
     this.braking = false;
     this.boosting = false;
-    this.health = health ?? (this.model === 'armored' ? 260 : this.police ? 150 : 100);
+    // Road cars are deliberately tough: a handful of pistol rounds should not turn your
+    // ride into a deathtrap. Armoured/mission vehicles are tougher still.
+    this.health = health ?? (this.model === 'armored' ? 460 : this.police ? 300 : 240);
     this.maxHealth = this.health;
     this.destroyed = false;
     this.driver = null; // {kind:'player'|'cop'|'traffic'|'gang', entity}
@@ -255,8 +257,8 @@ export class Vehicle {
         }
       }
       if (maxImpact > 3.2 && this.collisionCooldown <= 0) {
-        this.collisionCooldown = 0.3;
-        const dmg = clamp((maxImpact - 3) * 2.1, 1, 55);
+        this.collisionCooldown = 0.45;
+        const dmg = clamp((maxImpact - 3) * 1.05, 1, 30);
         this.damage(dmg, { collision: true });
         this.game?.onVehicleCollision?.(this, maxImpact);
       } else if (maxImpact > 1) {

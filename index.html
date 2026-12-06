@@ -57,6 +57,7 @@
           <div id="minimap-ring"></div>
           <div id="minimap-north">N</div>
           <div id="minimap-label">SUNSET BAY</div>
+          <div id="minimap-tap-hint">TAP FOR MAP</div>
         </div>
       </div>
 
@@ -99,6 +100,14 @@
       </div>
 
       <div id="notifications" class="notifications"></div>
+    <div id="save-toast" class="save-toast hidden" role="status" aria-live="polite">
+      <span class="save-toast-check">✓</span>
+      <span class="save-toast-body">
+        <b class="save-toast-kicker">SAVE COMPLETE</b>
+        <span class="save-toast-title">SUNSET CITY</span>
+        <span id="save-toast-detail" class="save-toast-detail"></span>
+      </span>
+    </div>
 
       <div id="banner" class="banner hidden">
         <div class="banner-kicker" id="banner-kicker">MISSION PASSED</div>
@@ -161,7 +170,7 @@
           <button id="btn-credits" class="menu-btn" data-action="credits"><span class="menu-num">05</span><span class="menu-label">CREDITS</span></button>
         </nav>
         <div class="title-foot">
-          <span id="title-version">v1.0</span>
+          <span id="title-version">v1.2</span>
           <span class="title-warn">MATURE 17+ · VIOLENCE · STRONG LANGUAGE · DRUG REFERENCES</span>
         </div>
         <div class="title-tagline">THE SUN GOES DOWN. THE CITY DOESN'T.</div>
@@ -263,6 +272,7 @@
     <section id="controls-screen" class="screen panel-screen hidden">
       <div class="panel-inner wide">
         <div class="screen-title">CONTROLS</div>
+        <div class="screen-sub">TOUCH: LEFT THUMB MOVES · RUN TOGGLES SPRINT / BOOST · TAP THE MINIMAP FOR THE MAP · RIGHT THUMB AIMS AND FIRES</div>
         <div class="controls-grid">
           <div class="controls-col">
             <div class="controls-head">ON FOOT</div>
@@ -282,7 +292,8 @@
             <div class="controls-head">DRIVING</div>
             <div class="ctrl"><kbd>W / S</kbd><span>Throttle / brake</span></div>
             <div class="ctrl"><kbd>A / D</kbd><span>Steer</span></div>
-            <div class="ctrl"><kbd>Space</kbd><span>Handbrake</span></div>
+            <div class="ctrl"><kbd>Space</kbd><span>Handbrake / brake</span></div>
+            <div class="ctrl"><kbd>LMB / RMB</kbd><span>Drive-by fire / aim up (helicopters included)</span></div>
             <div class="ctrl"><kbd>Shift</kbd><span>Boost</span></div>
             <div class="ctrl"><kbd>H</kbd><span>Headlights</span></div>
             <div class="ctrl"><kbd>V</kbd><span>Horn</span></div>
@@ -318,7 +329,7 @@
 
     <!-- ======================= MAP ======================= -->
     <section id="map-screen" class="screen map-screen hidden">
-      <div class="map-top"><span class="map-title">SUNSET CITY</span><span class="map-hint">M / ESC — CLOSE</span></div>
+      <div class="map-top"><span class="map-title">SUNSET CITY</span><span class="map-hint">M / ESC — CLOSE</span><button id="map-close" class="map-close" aria-label="Close map">CLOSE ✕</button></div>
       <div class="map-frame"><canvas id="map-canvas" width="1000" height="1000"></canvas></div>
       <div class="map-controls">
         <button id="map-zoom-out" class="map-btn" aria-label="Zoom out">−</button>
@@ -347,12 +358,13 @@
     <!-- ======================= TOUCH ======================= -->
     <div id="touch-ui" class="touch-ui hidden">
       <button id="btn-touch-pause" class="touch-btn pause" aria-label="Pause game">PAUSE</button>
+      <button id="btn-touch-map" class="touch-btn map" aria-label="Open city map">MAP</button>
       <div id="stick-move" class="stick"><div class="stick-knob"></div></div>
       <div id="touch-look" class="touch-look"></div>
       <button id="btn-touch-fire" class="touch-btn fire">FIRE</button>
       <button id="btn-touch-aim" class="touch-btn small">AIM</button>
       <button id="btn-touch-enter" class="touch-btn small">CAR</button>
-      <button id="btn-touch-sprint" class="touch-btn small">RUN</button>
+      <button id="btn-touch-sprint" class="touch-btn small" aria-label="Toggle sprint or boost">RUN</button>
       <button id="btn-touch-jump" class="touch-btn small">JUMP</button>
     </div>
 

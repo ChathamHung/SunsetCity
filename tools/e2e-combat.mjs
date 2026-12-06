@@ -46,6 +46,7 @@ try {
   const shootSetup = await page.evaluate(() => {
     const g = window.__SUNSET;
     g.debugClearWanted();
+    if (!g.cheats?.godMode) g.executeCheat('god');
     // clear the road so only our target can be hit
     g.traffic.clear();
     g.traffic.max = 0;
@@ -109,6 +110,7 @@ try {
   check('player can shoot (ammo + shots counter)', shotResult.shots >= 1 && shotResult.mag < 12, JSON.stringify(shotResult));
   check('bullets damage/kill a targeted pedestrian', shotResult.pedsKilled > 0 || shotResult.targetHp < 42 || shotResult.targetAlive === false, `hp=${shotResult.targetHp} alive=${shotResult.targetAlive} killed=${shotResult.pedsKilled}`);
   check('shooting/killing raises wanted level', shotResult.wanted > 0, `wanted=${shotResult.wanted}`);
+  await page.evaluate(() => { const g = window.__SUNSET; if (g.cheats?.godMode) g.executeCheat('god'); });
   await page.screenshot({ path: 'shots/e2e-combat.png' });
 
   // ---- weapon switching & reload ----

@@ -227,16 +227,18 @@ try {
     const start = g.wanted.level;
     const orig = g.wanted._nearestCopDistance.bind(g.wanted);
     g.wanted._nearestCopDistance = () => 999;
-    g.debugAdvance(6);
-    const after6 = { level: g.wanted.level, evading: g.wanted.evading, hidden: g.wanted.hiddenTime };
-    g.debugAdvance(30);
-    const after36 = { level: g.wanted.level, heat: g.wanted.heat };
+    g.debugAdvance(3.5);
+    const early = { level: g.wanted.level, evading: g.wanted.evading, hidden: g.wanted.hiddenTime };
+    g.debugAdvance(12);
+    const mid = { level: g.wanted.level };
+    g.debugAdvance(24);
+    const late = { level: g.wanted.level };
     g.wanted._nearestCopDistance = orig;
     g.executeCheat('god');
-    return { start, after6, after36 };
+    return { start, early, mid, late };
   });
-  check('wanted level does not decay during the first seconds of evasion', wanted.after6.level === wanted.start, JSON.stringify(wanted));
-  check('wanted level is genuinely hard to clear but can be lost', wanted.after36.level < wanted.start, JSON.stringify(wanted));
+  check('wanted level does not decay during the first seconds of evasion', wanted.early.level === wanted.start, JSON.stringify(wanted));
+  check('wanted level is challenging but clears if the player genuinely escapes', wanted.mid.level < wanted.start && wanted.late.level === 0, JSON.stringify(wanted));
   await page.evaluate(() => { window.__SUNSET.debugClearWanted(); window.__SUNSET.debugHeal(); });
 
   // ============================================================ 7. NEW WEAPONS
