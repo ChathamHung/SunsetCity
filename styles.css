@@ -154,7 +154,7 @@ kbd { font-family: var(--mono); }
 }
 .menu-btn.accent .menu-label { color: var(--cyan); }
 .menu-btn.danger:hover { color: var(--pink); }
-.title-foot { position: absolute; bottom: 3.5vh; left: 7vw; right: 7vw; display: flex; justify-content: space-between; align-items: center; font-family: var(--mono); font-size: 9px; letter-spacing: 0.17em; color: rgba(231, 217, 244, 0.4); }
+.title-foot { position: absolute; bottom: 3.5vh; left: 7vw; right: 7vw; display: flex; flex-wrap: wrap; gap: 6px 24px; justify-content: space-between; align-items: center; font-family: var(--mono); font-size: 9px; letter-spacing: 0.17em; color: rgba(231, 217, 244, 0.4); }
 .title-warn { color: rgba(255, 47, 126, 0.55); }
 #title-version {
   flex: 0 0 auto; white-space: nowrap; color: var(--cyan);
@@ -409,6 +409,7 @@ kbd { font-family: var(--mono); }
 .touch-btn { position: absolute; pointer-events: auto; font-family: var(--mono); font-size: 11px; letter-spacing: 0.1em; border-radius: 50%; width: 70px; height: 70px; background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.3); color: #fff; touch-action: none; }
 .touch-btn.fire { right: 26px; bottom: 90px; width: 84px; height: 84px; background: rgba(255,47,126,0.28); border-color: rgba(255,47,126,0.7); }
 .touch-btn.small { width: 56px; height: 56px; font-size: 10px; }
+.touch-btn.weapon { width: 68px; height: 42px; border-radius: 21px; font-size: 9px; letter-spacing: 0.06em; }
 .touch-btn.pause {
   left: 50%; top: 14px; transform: translateX(-50%); width: 70px; height: 34px; border-radius: 18px;
   font-size: 9px; letter-spacing: 0.14em; background: rgba(8,5,16,0.62); border-color: rgba(255,255,255,0.28);
@@ -446,15 +447,33 @@ kbd { font-family: var(--mono); }
 @keyframes save-pop { from { opacity: 0; transform: translate(-50%, 10px) scale(0.96); } to { opacity: 1; transform: translate(-50%, 0) scale(1); } }
 .pause-version { font-size: 9px !important; color: rgba(168,152,189,0.75) !important; letter-spacing: 0.08em; }
 
-@media (max-width: 760px) {
+@media (max-width: 900px) {
+  .title-tagline { display: none; }
+}
+
+@media (max-width: 760px), (max-height: 620px) {
   .hud-tl { top: 14px; left: 14px; }
   .hud-tr { top: 14px; right: 16px; }
   .hud-bl { left: 14px; bottom: 14px; }
   .hud-br { right: 16px; bottom: 14px; }
   #minimap-wrap { width: 150px; height: 150px; }
   .vitals { width: 170px; }
-  .title-inner { padding: 0 5vw; }
+  .title-inner { padding: 0 5vw; gap: 1.8vh; max-height: 94vh; overflow-y: auto; scrollbar-width: thin; }
+  .title-foot {
+    position: static; left: auto; right: auto; bottom: auto;
+    margin-top: 1.6vh; flex-direction: column; gap: 6px;
+    font-size: 8px; text-align: center; align-items: center;
+  }
+  #title-version { font-size: 8px; letter-spacing: 0.08em; white-space: normal; text-align: center; }
+  .title-warn { max-width: 92vw; line-height: 1.5; }
   .controls-grid { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 430px) {
+  .title-brand .brand-top, .title-brand .brand-bottom { font-size: clamp(44px, 15vw, 72px); }
+  .title-inner { gap: 1.2vh; }
+  .menu-btn .menu-label { font-size: clamp(17px, 5vw, 22px); }
+  .title-foot { margin-top: 1%; }
 }
 
 /* Touch devices: lift the HUD above the virtual joystick/action buttons. */
@@ -468,7 +487,7 @@ kbd { font-family: var(--mono); }
     padding: 2px 6px; border-radius: 8px; pointer-events: none; white-space: nowrap;
   }
   .vitals { width: 148px; }
-  .hud-br { right: 10px; bottom: 178px; }
+  .hud-br { right: 10px; bottom: 220px; }
   #weapon-panel { padding: 4px 0 4px 14px; }
   .speedo { padding: 2px 0; }
   .hud-tr { top: 12px; right: 14px; }
@@ -486,6 +505,7 @@ kbd { font-family: var(--mono); }
   }
   #btn-touch-aim { right: 16px; bottom: 116px; width: 54px; height: 54px; }
   #btn-touch-enter { right: 100px; bottom: 92px; width: 54px; height: 54px; }
+  #btn-touch-weapon { right: 100px; bottom: 156px; width: 66px; height: 40px; font-size: 8px; border-radius: 20px; }
   /* Movement buttons live with the left thumb; sprint is a tap-toggle so it can be
      armed without holding a second finger on the same hand. */
   #btn-touch-sprint {
@@ -510,4 +530,10 @@ kbd { font-family: var(--mono); }
   .menu { width: 100%; }
   .menu-btn .menu-label { font-size: 19px; }
   .click-hint { max-width: 80vw; line-height: 1.6; }
+}
+
+/* Short landscape phones: lift the right-side HUD above the enlarged touch cluster. */
+@media (pointer: coarse) and (max-height: 540px) {
+  .hud-br { bottom: 248px; }
+  .hud-bl { bottom: 196px; }
 }

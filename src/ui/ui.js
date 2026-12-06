@@ -64,7 +64,7 @@ export class UI {
       'activity', 'activity-kicker', 'activity-title', 'activity-desc',
       'click-overlay', 'fade', 'fps', 'cine-bars', 'damage-vignette', 'wanted-flash',
       'photo-mode', 'touch-ui', 'stick-move', 'touch-look', 'btn-touch-fire', 'btn-touch-aim',
-      'btn-touch-enter', 'btn-touch-sprint', 'btn-touch-jump', 'btn-touch-pause', 'btn-touch-map',
+      'btn-touch-enter', 'btn-touch-weapon', 'btn-touch-sprint', 'btn-touch-jump', 'btn-touch-pause', 'btn-touch-map',
       'minimap-wrap', 'minimap-tap-hint', 'map-close', 'save-toast', 'save-toast-detail',
       'set-master', 'set-music', 'set-sfx', 'set-sensitivity', 'set-fov', 'set-quality',
       'set-invert', 'set-fps', 'set-subtitles', 'set-shake',
@@ -85,7 +85,7 @@ export class UI {
     this._buildMapLegend();
 
     const v = $('title-version');
-    if (v) v.textContent = `${GAME_VERSION_LABEL} · ${GAME_VERSION_NAME} · BUILT FOR THE WEB`;
+    if (v) v.textContent = `${GAME_VERSION_LABEL} · ${GAME_VERSION_NAME}`;
     if (this.el['load-tip']) this.el['load-tip'].textContent = 'Loading...';
     this._t = 0;
     this._loading = true;
@@ -133,11 +133,20 @@ export class UI {
     }, 420);
   }
 
+  _refreshMenuNumbers() {
+    const items = [...document.querySelectorAll('.menu .menu-btn')].filter((el) => !el.classList.contains('hidden'));
+    items.forEach((el, i) => {
+      const num = el.querySelector('.menu-num');
+      if (num) num.textContent = String(i + 1).padStart(2, '0');
+    });
+  }
+
   showTitle({ hasSave = false, summary = null } = {}) {
     this._hideAllScreens();
     this.el['title-screen'].classList.remove('hidden');
     this.currentScreen = 'title-screen';
     this.el['btn-continue'].classList.toggle('hidden', !hasSave);
+    this._refreshMenuNumbers();
     if (hasSave && summary) {
       const missions = Math.min(summary.missions || 0, 6);
       this.el['continue-hint'].textContent = missions ? `${missions}/6 MISSIONS · ${formatMoney(summary.money || 0)}` : 'CONTINUE SAVED CITY';
@@ -461,6 +470,9 @@ export class UI {
     this._lastHud.weapon = key;
     this.el['weapon-name'].textContent = name || 'UNARMED';
     this.el['weapon-type'].textContent = reloading ? 'RELOADING…' : (type || 'SIDEARM');
+    if (this.el['btn-touch-weapon']) {
+      this.el['btn-touch-weapon'].textContent = (name || 'GUN').replace(' LAUNCHER', '').split(' ')[0];
+    }
     this.el['ammo-mag'].textContent = infinite ? '∞' : (reloading ? '--' : mag);
     this.el['ammo-reserve'].textContent = infinite ? '∞' : reserve;
   }
@@ -996,6 +1008,20 @@ export class UI {
     hold('btn-touch-aim', 'virtualAim');
     hold('btn-touch-enter', 'virtualEnter');
     hold('btn-touch-jump', 'virtualJump');
+
+    // Cycle through owned weapons. The HUD updates the label with the active gun.
+    const weaponBtn = this.el['btn-touch-weapon'];
+    if (weaponBtn) {
+      const cycleWeapon = (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const player = this.game.player;
+        player?.cycleWeapon?.(1);
+        const name = player?.weapon?.name;
+        if (name) weaponBtn.textContent = name.replace(' LAUNCHER', '').split(' ')[0];
+      };
+      weaponBtn.addEventListener(useTouch ? 'touchstart' : 'pointerdown', cycleWeapon, useTouch ? { passive: false } : undefined);
+    }
 
     // Sprint is a tap-toggle: one thumb can arm it before using the joystick. In a car
     // the same toggle is nitro/boost.

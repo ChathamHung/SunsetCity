@@ -104,19 +104,21 @@ export class Combat {
   playerDriveByShoot(player, weaponDef) {
     const vehicle = player.inVehicle;
     if (!vehicle) return;
+    const cam = this.game.camera.camera;
     const camYaw = this.game.camera.yaw;
-    const origin = new THREE.Vector3(vehicle.pos.x, (vehicle.pos.y || 0) + 1.15, vehicle.pos.z);
-    // When aiming from inside the car, use the camera's pitch to elevate the shot so the
-    // player can shoot at rooftops, street signs and the police helicopter.
-    let elev = 0;
+    let origin;
+    let baseDir;
     if (player.aiming) {
-      const aimHeight = Math.max(0, 1.25 + (0.17 - (this.game.camera.pitch || 0.17)) * 26 - 1.15);
-      elev = Math.atan2(aimHeight, 28);
-      elev = Math.max(-0.35, Math.min(1.12, elev));
+      // Aiming from inside the car fires exactly down the centre-screen reticle ray
+      // (camera origin + camera direction), so the crosshair and impact point agree.
+      origin = cam.position.clone();
+      baseDir = cam.getWorldDirection(new THREE.Vector3());
+    } else {
+      // Hip drive-by: level shot from the car body following the camera heading.
+      origin = new THREE.Vector3(vehicle.pos.x, (vehicle.pos.y || 0) + 1.15, vehicle.pos.z);
+      baseDir = new THREE.Vector3(-Math.sin(camYaw), 0, -Math.cos(camYaw)).normalize();
     }
-    const cosE = Math.cos(elev);
-    const aimDir = new THREE.Vector3(-Math.sin(camYaw) * cosE, Math.sin(elev), -Math.cos(camYaw) * cosE).normalize();
-    const dir = spreadDirection(aimDir, weaponDef.spread * 1.9);
+    const dir = spreadDirection(baseDir, weaponDef.spread * (player.aiming ? 1.9 : 2.4));
     const muzzle = this.driveByMuzzle(vehicle);
     const result = this.trace(origin, dir, weaponDef.range, (t) => this.isPlayerFriendlyTarget(t, player, vehicle));
     const end = result.point;
@@ -149,6 +151,14 @@ export class Combat {
     const heli = game.wanted?.heli;
     if (heli && !heli.destroyed) {
       list.push({ kind: 'heli', entity: heli, radius: 3.3, height: 4.2, display: 'helicopter' });
+    }
+    for (const prop of game.streetProps?.props || []) {
+      if (!prop.alive) continue;
+      list.push({
+        kind: 'prop', entity: prop,
+        radius: prop.type === 'trafficLight' ? 0.58 : 0.42,
+        height: prop.height || 5.7, display: 'street prop',
+      });
     }
     return list;
   }
@@ -186,7 +196,14 @@ export class Combat {
       }
       let hitT = -1;
       let part = 'body';
-      if (t.kind === 'heli') {
+      if (t.kind === 'prop') {
+        // Street poles are tall thin targets; use two forgiving spheres along the pole
+        // so a centre-screen shot at street level connects.
+        const mid = raySphere(origin.x, origin.y, origin.z, dir.x, dir.y, dir.z, px, 1.15, pz, 0.78);
+        const upper = raySphere(origin.x, origin.y, origin.z, dir.x, dir.y, dir.z, px, (entity.height || 5.7) * 0.58, pz, 0.5);
+        const d = mid >= 0 && (upper < 0 || mid <= upper) ? mid : upper;
+        if (d >= 0) { hitT = d; part = 'body'; }
+      } else if (t.kind === 'heli') {
         const d = raySphere(origin.x, origin.y, origin.z, dir.x, dir.y, dir.z, px, bodyY, pz, t.radius);
         if (d >= 0) { hitT = d; part = 'body'; }
       } else if (t.kind === 'vehicle') {
@@ -217,6 +234,16 @@ export class Combat {
     }
     const { entity, part } = result;
     const cam = this.game.camera;
+    if (result.type === 'prop') {
+      const player = this.game.player;
+      const dx = entity.pos.x - (player?.pos.x ?? 0);
+      const dz = entity.pos.z - (player?.pos.z ?? 0);
+      this.game.streetProps?.destroyProp(entity, { x: dx, z: dz }, { player: true });
+      this.game.effects.spawnImpact(result.point.x, result.point.y, result.point.z, null, 8, 0xffc46b);
+      this.game.ui?.hitmarker(false);
+      this.game.audio?.play('hit', { volume: 0.35 });
+      return;
+    }
     if (result.type === 'heli') {
       const dmg = weaponDef.damage * (weaponDef.pellets || 1) * (weaponDef.id === 'sniper' ? 1.35 : 0.9);
       this.game.wanted?.damageHeli(dmg, { player: true, weapon: weaponDef.id });
@@ -339,6 +366,11 @@ export class Combat {
       if (!ped.alive) continue;
       const d = Math.hypot(ped.pos.x - x, ped.pos.z - z);
       if (d < radius) ped.takeDamage(maxDamage * (1 - d / radius) * 1.4, source);
+    }
+    for (const prop of game.streetProps?.props || []) {
+      if (!prop.alive) continue;
+      const d = Math.hypot(prop.x - x, prop.z - z);
+      if (d < radius) game.streetProps.destroyProp(prop, { x: prop.x - x, z: prop.z - z }, { player: source.player === true });
     }
     for (const cop of game.wanted?.cops || []) {
       if (!cop.alive) continue;

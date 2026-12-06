@@ -59,7 +59,7 @@ export class CollisionWorld {
       }
       return null;
     }
-    const circle = { x: c.x, z: c.z, r: c.r, kind: c.kind || 'prop' };
+    const circle = { x: c.x, z: c.z, r: c.r, kind: c.kind || 'prop', disabled: false };
     this.circles.push(circle);
     const cs = this.cellSize;
     const cx = Math.floor(circle.x / cs), cz = Math.floor(circle.z / cs);
@@ -96,6 +96,7 @@ export class CollisionWorld {
         const arr = this.circleGrid.get(this._key(cx, cz));
         if (!arr) continue;
         for (const c of arr) {
+          if (c.disabled) continue;
           const dx = c.x - x, dz = c.z - z, rr = c.r + r;
           if (dx * dx + dz * dz < rr * rr) out.push(c);
         }

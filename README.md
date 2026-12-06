@@ -1,5 +1,5 @@
 # SUNSET CITY
-### v1.2 “The Afterglow Update” — an original, fully playable 3D open-world game in your browser
+### v1.3 “The Breakaway Update” — an original, fully playable 3D open-world game in your browser
 
 **SUNSET CITY** is a GTA-style open-world crime sandbox built from scratch with Three.js:
 a procedurally generated neon coastal city, third-person driving and shooting, traffic,
@@ -24,6 +24,40 @@ project's code. No assets or content from GTA or any other game are used.
 ![Save complete message](screenshots/save-complete.png)
 ![Mobile touch controls](screenshots/mobile.png)
 ![Mobile landscape controls](screenshots/mobile-landscape.png)
+![Breakable street furniture](screenshots/street-furniture.png)
+![Centred helicopter rotor](screenshots/helicopter-v13.png)
+![Mobile title screen](screenshots/title-mobile.png)
+![Narrow title screen](screenshots/title-narrow.png)
+
+---
+
+## What's new in v1.3 — The Breakaway Update
+
+**Bug fixes**
+- **Title screen text fixed** on narrow windows and phones: the vertical tagline no longer collides
+  with the age warning, the version badge can no longer be clipped, the footer stacks cleanly,
+  and menu numbers renumber themselves (01, 02, 03…) when CONTINUE is hidden.
+- **Helicopter rotor centred:** the main rotor now uses two full-span blades passing exactly
+  through the hub, with a visible mast/hub, and the tail rotor is centred on its shaft too.
+- **Traffic no longer shuffles front-and-back forever:** AI cars stop and wait for obstacles,
+  never deliberately reverse, and a genuinely jammed car is moved forward to a free loop point.
+- **In-car aiming now matches the reticle:** aiming in a car shifts the chase camera forward along
+  the aim direction, and the shot is traced from the camera reticle ray instead of a guessed
+  drive-by angle.
+- **Wanted cleanup fixed:** police vehicles keep driving away while the wanted level clears instead
+  of freezing in place; foot units leave; abandoned cruisers are disposed after the search ends.
+- **Abandoned police cars are parked:** when officers deploy on foot the cruiser is stopped,
+  removed from the pursuit and left as a normal enterable car instead of continuing to drive itself.
+- **Police car stuck recovery** relocates a blocked cruiser to a clear road instead of reversing
+  back and forth.
+
+**New features**
+- **Knockable traffic lights and street lamps:** 24 selected poles are now dynamic, solid objects.
+  Shoot them, ram them with a car, or sprint into them to knock them flat; their colliders switch
+  off as they fall and they reset on a new game.
+- **Mobile GUN button:** a dedicated right-thumb weapon switch cycles through owned guns (showing
+  the current weapon name) on foot and inside vehicles.
+- Version bumped to **v1.3 / 1.3.0 (“The Breakaway Update”)** on the title and pause screens.
 
 ---
 
@@ -43,7 +77,7 @@ project's code. No assets or content from GTA or any other game are used.
   dedicated **CLOSE** button plus minimap-tap opening make the map safe on every device.
 - **Dead NPCs collapse flat on the pavement** with a grounded, limp pose instead of freezing
   upright or floating.
-- **Rebuilt police helicopter** with a proper fuselage, glazed cockpit, tail boom, four-blade
+- **Rebuilt police helicopter** with a proper fuselage, glazed cockpit, tail boom, centred
   main rotor, tail rotor, skids, POLICE livery, nav lights and searchlight.
 - **Mobile controls rebuilt:** RUN is now a one-tap sprint/boost toggle placed with the left
   thumb; JUMP is on the movement side; FIRE/AIM/CAR form the right-thumb cluster; the
@@ -135,6 +169,8 @@ click once more to capture the mouse for camera control. **Esc** opens the pause
 - A live minimap that rotates with your view, plus a full city map on **M** (or by tapping
   the minimap on touch devices) with zoom, a CLOSE button and custom waypoint markers.
 - Glowing interaction pads at the gun shop, hospital and safehouse.
+- Breakable street furniture: selected traffic lights and street lamps can be shot, rammed or
+  knocked down, and stop colliding once they fall.
 
 ### You
 - On foot: walk, sprint, jump, crouch, swim, aim over the shoulder, fire, reload,
@@ -209,10 +245,10 @@ finale that unlocks free roam.
 
 Gamepads are partially supported (sticks/triggers/face buttons).
 On touch devices: **left thumb** joystick; **RUN** above it is a tap-toggle for sprint
-(on foot) / boost (in a car); **JUMP/BRAKE** sits beside the joystick; **FIRE**, **AIM**
-and **CAR/EXIT** form the right-thumb cluster. Tap the **minimap** or the **MAP** button
-to open the city map; the map has a CLOSE button. The game requests fullscreen on start;
-if your browser blocks it, use **Pause → Fullscreen**.
+(on foot) / boost (in a car); **JUMP/BRAKE** sits beside the joystick; **FIRE**, **AIM**,
+**CAR/EXIT** and the **GUN** weapon-switch button form the right-thumb cluster. Tap the
+**minimap** or the **MAP** button to open the city map; the map has a CLOSE button. The
+game requests fullscreen on start; if your browser blocks it, use **Pause → Fullscreen**.
 
 Weapons: **1** pistol · **2** SMG-9 · **3** shotgun · **4** carbine ·
 **5** marksman rifle (sniper scope) · **6** grenade launcher.
@@ -272,6 +308,9 @@ npm run test:v12          # v1.2: vehicle durability/blast survival, car roofs, 
                           # wanted rebalance, gun-shop marker, heli targeting, drive-by, save toast
 npm run test:v12:mobile   # v1.2 touch layout, minimap tap/map close, vehicle joystick drive,
                           # RUN toggle, in-car firing
+npm run test:v13          # v1.3 title layout, centred rotors, anti-shuffle traffic, police
+                          # cleanup, reticle-aligned drive-by, breakable street furniture
+npm run test:v13:mobile   # v1.3 phone/narrow title, GUN switch button, landscape HUD spacing
 npm run test:visual       # capture a fresh set of QA screenshots into shots/qa
 ```
 
@@ -283,11 +322,13 @@ representative of a GPU-accelerated browser.
 
 Latest status: **all suites green** — 28/28 core checks, 24/24 mission checks,
 19/19 interaction checks, 18/18 combat checks, 17/17 flow checks, 29/29 v1.1 fix-suite
-checks, 14/14 mobile checks, 20/20 v1.2 desktop checks, 16/16 v1.2 mobile checks, plus
-helicopter and full visual QA checks. The game has been exercised end-to-end in headless
-Chrome: boot → menu → mission → save → reload → continue → death/respawn → helicopter
-chase → shoot down helicopter → finale → free roam, plus real-touch joystick/look/pause/
-fire, vehicle driving, minimap-to-map and map-close interactions on mobile viewports.
+checks, 14/14 mobile checks, 20/20 v1.2 desktop checks, 16/16 v1.2 mobile checks,
+17/17 v1.3 desktop checks, 7/7 v1.3 mobile checks, plus helicopter and full visual QA
+checks. The game has been exercised end-to-end in headless Chrome: boot → menu → mission
+→ save → reload → continue → death/respawn → helicopter chase → shoot down helicopter →
+finale → free roam, plus real-touch joystick/look/pause/fire, vehicle driving, minimap-to-
+map, weapon switching, breakable street furniture and map-close interactions on mobile
+viewports.
 
 ---
 

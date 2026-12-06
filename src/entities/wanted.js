@@ -180,6 +180,38 @@ export class WantedSystem {
       }
     } else if (this._clearTimer > 0) {
       this._clearTimer -= dt;
+      this._updatePoliceLeaving(dt);
+      if (this._clearTimer <= 0) this.clearPolice();
+    } else if (this.copCars.length || this.cops.length || this.heli) {
+      // Defensive cleanup in case a scheduled callback was lost (e.g. after a debug
+      // fast-forward): never leave frozen police units in the world.
+      this.clearPolice();
+    }
+  }
+
+  /** Keep police moving/leaving while the wanted level is at zero and cleanup is pending. */
+  _updatePoliceLeaving(dt) {
+    const p = this.game.player;
+    if (!p) return;
+    for (const cop of [...this.cops]) {
+      if (!cop.alive) continue;
+      const dx = cop.pos.x - p.pos.x, dz = cop.pos.z - p.pos.z;
+      const len = Math.hypot(dx, dz) || 1;
+      cop.pos.x += (dx / len) * 6.5 * dt;
+      cop.pos.z += (dz / len) * 6.5 * dt;
+      cop.heading = Math.atan2(dx, dz);
+      cop.mesh.position.copy(cop.pos);
+      cop.mesh.rotation.y = cop.heading;
+    }
+    for (const car of [...this.copCars]) {
+      if (car.destroyed) continue;
+      const dx = car.pos.x - p.pos.x, dz = car.pos.z - p.pos.z;
+      const want = Math.atan2(dx, dz);
+      const err = angleDelta(car.heading, want);
+      car.setControls({ throttle: 0.65, steer: clamp(err * 2.2, -1, 1), handbrake: false, boost: false });
+      car.update(dt);
+      car.setSiren(false);
+      car.setHeadlights(false);
     }
   }
 
@@ -321,6 +353,11 @@ export class WantedSystem {
   _updateCopCar(car, dt) {
     const player = this.game.player;
     if (!player) return;
+    // Abandoned/deployed police cars must not keep driving themselves.
+    if (car.deployed || !car.driver || car.driver.kind !== 'cop') {
+      this._abandonCopCar(car);
+      return;
+    }
     const dx = player.pos.x - car.pos.x;
     const dz = player.pos.z - car.pos.z;
     const dist = Math.hypot(dx, dz);
@@ -336,18 +373,17 @@ export class WantedSystem {
     else if (dist < 12) throttle = -0.2;
     if (Math.abs(err) > 1.4) throttle = 0.15;
 
-    // stuck recovery
+    // Stuck recovery: relocate to a clear road instead of visibly reversing back/forth.
     if (car.speedMps < 0.6) {
       car.stuckTime = (car.stuckTime || 0) + dt;
-      if (car.stuckTime > 1.6) {
-        car.reverseTime = 0.9;
+      if (car.stuckTime > 1.8) {
+        const spot = this._roadSpawn(35, 95);
+        if (spot) car.teleport(spot.x, spot.z, spot.heading);
         car.stuckTime = 0;
+        car.reverseTime = 0;
       }
-    }
-    if (car.reverseTime > 0) {
-      car.reverseTime -= dt;
-      throttle = -1;
-      steer = -steer;
+    } else {
+      car.stuckTime = 0;
     }
 
     // pedestrian avoidance / player on foot: don't run over the player
@@ -363,9 +399,8 @@ export class WantedSystem {
       car.deployed = true;
       car.clearDriver();
       this._spawnFootCops(2, car);
-      car.ai = false;
       this.game.audio?.play('car_door', { volume: 0.4 });
-      car.setSiren(false);
+      this._abandonCopCar(car);
     }
 
     // shoot from the car when close
@@ -381,14 +416,45 @@ export class WantedSystem {
     }
   }
 
-  _removeCopCar(car) {
+  /** Park an abandoned police car, detach it from the pursuit and stop all input. */
+  _abandonCopCar(car) {
+    if (!car) return;
     const i = this.copCars.indexOf(car);
     if (i >= 0) this.copCars.splice(i, 1);
-    if (!car.destroyed) {
-      car.clearDriver();
-      car.ai = false;
-    }
     this._carShootCooldown.delete(car);
+    car.ai = false;
+    car.police = false;
+    car.setSiren(false);
+    car.setControls({ throttle: 0, steer: 0, handbrake: true, boost: false });
+    car.throttleSmooth = 0;
+    car.steerSmooth = 0;
+    car.vf = 0;
+    car.vel.x = 0;
+    car.vel.z = 0;
+    car.syncMesh(0);
+  }
+
+  _removeCopCar(car, keep = false) {
+    const i = this.copCars.indexOf(car);
+    if (i >= 0) this.copCars.splice(i, 1);
+    this._carShootCooldown.delete(car);
+    if (keep) {
+      // The player is about to steal this car; leave the vehicle/mesh intact.
+      this._abandonCopCar(car);
+      return;
+    }
+    if (car.destroyed) return; // wreck cleanup is handled by the vehicle destruction path
+    if (this.game.player?.inVehicle === car) {
+      // The player stole it mid-pursuit; convert it into a normal car.
+      this._abandonCopCar(car);
+      car.setSiren(false);
+      return;
+    }
+    car.clearDriver();
+    car.ai = false;
+    const gi = this.game.vehicles.indexOf(car);
+    if (gi >= 0) this.game.vehicles.splice(gi, 1);
+    car.dispose();
   }
 
   _labelTexture(text, color = '#ff2f7e') {
@@ -447,11 +513,15 @@ export class WantedSystem {
     const endPlate = new THREE.Mesh(new THREE.BoxGeometry(2.35, 0.08, 0.58), dark);
     endPlate.position.set(0, 0.34, -4.55);
     const tailRotor = new THREE.Group();
-    for (let i = 0; i < 4; i++) {
-      const blade = new THREE.Mesh(new THREE.BoxGeometry(0.07, 1.55, 0.12), metal);
-      blade.rotation.z = (i / 4) * Math.PI * 2;
+    // Two full-width tail blades centred exactly on the tail-rotor shaft.
+    for (let i = 0; i < 2; i++) {
+      const blade = new THREE.Mesh(new THREE.BoxGeometry(0.07, 1.7, 0.12), metal);
+      blade.rotation.x = i * Math.PI / 2;
       tailRotor.add(blade);
     }
+    const tailHub = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.2, 10), metal);
+    tailHub.rotation.z = Math.PI / 2;
+    tailRotor.add(tailHub);
     tailRotor.position.set(0.22, 0.92, -4.98);
 
     // Main rotor: mast, hub, four blades and a translucent spin disc.
@@ -461,12 +531,16 @@ export class WantedSystem {
     hub.position.set(0, 1.42, 0.15);
     const rotor = new THREE.Group();
     rotor.position.set(0, 1.43, 0.15);
-    for (let i = 0; i < 4; i++) {
-      const blade = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.045, 4.8), metal);
-      blade.position.z = 2.45;
-      blade.rotation.y = (i / 4) * Math.PI * 2;
+    // Two full-width blades pass through the hub at exactly (0, 0, 0), so the
+    // visual cross can never be off-centre from the mast.
+    for (let i = 0; i < 2; i++) {
+      const blade = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.05, 9.4), metal);
+      blade.rotation.y = i * Math.PI / 2;
       rotor.add(blade);
     }
+    const rotorHub = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.34, 0.22, 12), metal);
+    rotorHub.position.y = 0.02;
+    rotor.add(rotorHub);
     const spinDisc = new THREE.Mesh(
       new THREE.CircleGeometry(9.4, 32),
       new THREE.MeshBasicMaterial({ color: 0x9fb8d8, transparent: true, opacity: 0.055, side: THREE.DoubleSide, depthWrite: false }),

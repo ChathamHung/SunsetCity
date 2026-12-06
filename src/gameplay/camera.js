@@ -120,12 +120,18 @@ export class ThirdPersonCamera {
     // Crosshair-style look target while aiming: point far ahead of the player so the
     // screen-centre reticle aims where the camera faces, not at the player's back.
     let lookGoal = target;
-    if (this.aimBlend > 0.01 && player && !vehicle) {
+    if (this.aimBlend > 0.01 && player) {
+      // Aim forward along the view even while in a car, so the screen-centre reticle
+      // and the drive-by hitscan ray agree (including when aiming up at the helicopter).
       const fx = -Math.sin(this.yaw), fz = -Math.cos(this.yaw);
+      const baseX = vehicle ? vehicle.pos.x : player.pos.x;
+      const baseZ = vehicle ? vehicle.pos.z : player.pos.z;
+      const baseY = vehicle ? (vehicle.pos.y || 0) + 1.15 : player.pos.y;
+      const aimOffset = vehicle ? 0.1 : 1.25;
       const aimPoint = this._tempTarget.set(
-        player.pos.x + fx * 28,
-        player.pos.y + clamp(1.25 + (0.17 - this.pitch) * 26, -2, 45),
-        player.pos.z + fz * 28,
+        baseX + fx * 28,
+        baseY + clamp(aimOffset + (0.17 - this.pitch) * 26, -2, 45),
+        baseZ + fz * 28,
       );
       lookGoal = this._aimPoint || (this._aimPoint = new THREE.Vector3());
       lookGoal.copy(target).lerp(aimPoint, this.aimBlend);

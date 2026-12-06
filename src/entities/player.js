@@ -252,12 +252,7 @@ export class Player {
     for (let i = 0; i < WEAPON_ORDER.length; i++) {
       if (input.justPressed(`Digit${i + 1}`)) this.trySwitchWeapon(WEAPON_ORDER[i]);
     }
-    if (input.mouse.wheel) {
-      const owned = WEAPON_ORDER.filter((id) => this.weapons[id].owned);
-      const idx = owned.indexOf(this.weaponId);
-      const next = owned[(idx + (input.mouse.wheel > 0 ? 1 : owned.length - 1)) % owned.length];
-      this.trySwitchWeapon(next);
-    }
+    if (input.mouse.wheel) this.cycleWeapon(input.mouse.wheel > 0 ? 1 : -1);
 
     if (input.justPressed('KeyR')) this.startReload();
 
@@ -296,6 +291,16 @@ export class Player {
     this.game.combat.playerDriveByShoot(this, def);
     this.game.camera?.shake(0.1, 0.1);
     if (st.mag === 0) setTimeout(() => { if (this.weaponState.mag === 0 && this.reloadTimer <= 0) this.startReload(); }, 220);
+  }
+
+  /** Cycle through owned weapons (used by mouse wheel, mobile GUN button and gamepad). */
+  cycleWeapon(direction = 1) {
+    const owned = WEAPON_ORDER.filter((id) => this.weapons[id]?.owned);
+    if (!owned.length) return this.weaponId;
+    const idx = Math.max(0, owned.indexOf(this.weaponId));
+    const next = owned[(idx + (direction >= 0 ? 1 : owned.length - 1)) % owned.length];
+    this.trySwitchWeapon(next);
+    return this.weaponId;
   }
 
   trySwitchWeapon(id) {

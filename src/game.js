@@ -16,6 +16,7 @@ import { WantedSystem } from './entities/wanted.js';
 import { Pickups } from './gameplay/pickups.js';
 import { ProjectileSystem } from './gameplay/projectiles.js';
 import { InteractionMarkers } from './gameplay/interactionMarkers.js';
+import { StreetProps } from './gameplay/streetProps.js';
 import { MissionSystem } from './gameplay/missions.js';
 import { UI } from './ui/ui.js';
 import { WEAPONS, WEAPON_ORDER, GUN_SHOP } from './data/weapons.js';
@@ -147,6 +148,7 @@ export class Game {
     this.effects = new Effects(this.scene);
     this.effects.shakeCallbacks.push((s, d) => this.camera?.shake(s, d));
     this.camera = new ThirdPersonCamera(this, this.engine);
+    this.streetProps = new StreetProps(this);
     const spawn = this._getPlayerSpawn();
     this.player = new Player(this, { x: spawn.x, z: spawn.z, heading: spawn.heading });
     this.player.setHidden(true);
@@ -325,6 +327,7 @@ export class Game {
     for (const v of [...this._wrecks]) this.removeVehicleWreck(v);
     this._wrecks.clear();
     this.projectiles?.clear();
+    this.streetProps?.reset();
     this.ui.setScope?.(false);
     const spawn = this._getPlayerSpawn();
     this.player.dead = false;
@@ -421,6 +424,7 @@ export class Game {
     this.wanted.clearAll();
     this.cheats = { godMode: false, infiniteAmmo: false };
     this.projectiles?.clear();
+    this.streetProps?.reset();
     this.ui.setScope?.(false);
     this._resetTapes(data.tapes || []);
     this.ui.setMoney(this.money);
@@ -1127,6 +1131,7 @@ export class Game {
     this.gangsters = this.gangsters.filter((g) => !g._disposed);
     if (!player.inVehicle) this._applyPlayerVehicleCollisions(dt);
     this._resolvePlayerCarCollisions(dt);
+    this.streetProps?.update(dt);
     this.missions.update(dt);
     this.pickups.update(dt);
     this.projectiles.update(dt);
@@ -1225,7 +1230,7 @@ export class Game {
       this.traffic.release(v);
     }
     if (this.wanted.copCars.includes(v)) {
-      this.wanted._removeCopCar(v);
+      this.wanted._removeCopCar(v, true);
     }
     if (v.driver && v.driver.kind === 'cop') {
       this.wanted.reportCrime('car_jack');

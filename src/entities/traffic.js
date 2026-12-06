@@ -133,17 +133,18 @@ export class TrafficSystem {
 
     // speed control
     const targetSpeed = car.aiSpeed || 12;
-    if (car.speedMps > targetSpeed) throttle = -0.25;
+    if (car.speedMps > targetSpeed) throttle = -0.12;
 
-    // obstacle ahead: player vehicle, peds, other cars
+    // Obstacle ahead: stop and wait. Traffic never deliberately reverses; the old
+    // reverse-and-retry recovery made cars visibly shuffle forward/back forever.
     const fwd = car.forward();
     const obstacle = this._aheadObstacle(car, fwd);
     if (obstacle) {
-      throttle = -0.6;
-      if (obstacle.dist < 4.5) { throttle = -1; handbrake = true; }
+      throttle = 0;
+      if (obstacle.dist < 5) handbrake = true;
       t.honkT -= dt;
-      if (t.honkT <= 0 && obstacle.dist < 9) {
-        t.honkT = 2.5 + Math.random() * 3;
+      if (t.honkT <= 0 && obstacle.dist < 10) {
+        t.honkT = 2.8 + Math.random() * 3.5;
         this.game.audio?.play('horn', { volume: 0.15 });
       }
     }
@@ -155,23 +156,18 @@ export class TrafficSystem {
       const ox = other.pos.x - car.pos.x, oz = other.pos.z - car.pos.z;
       const d = Math.hypot(ox, oz);
       if (d < 11 && (ox * fwd.x + oz * fwd.z) > 0) {
-        throttle = Math.min(throttle, d < 6.5 ? -1 : -0.35);
-        if (d < 6.5) handbrake = true;
+        throttle = 0;
+        if (d < 7) handbrake = true;
       }
     }
 
-    // stuck recovery
-    if (car.speedMps < 0.4) {
+    // Stuck recovery: advance to a clear point further along the loop. No reverse, no
+    // back-and-forth jitter.
+    if (car.speedMps < 0.35) {
       t.stuckTime += dt;
-      if (t.stuckTime > 3) {
-        throttle = -1;
-        steer = -steer;
-        if (t.stuckTime > 5.5) {
-          // teleport to next point to avoid permanent traffic jams
-          const p = pts[t.index];
-          car.teleport(p.x, p.z, car.heading);
-          t.stuckTime = 0;
-        }
+      if (t.stuckTime > 2.8) {
+        this._recycleStuckCar(car);
+        t.stuckTime = 0;
       }
     } else {
       t.stuckTime = 0;
@@ -180,6 +176,30 @@ export class TrafficSystem {
     car.setControls({ throttle, steer, handbrake, boost: false });
     car.update(dt);
     car.setHeadlights(this.game.world?.nightFactor > 0.45);
+  }
+
+  /** Move a jammed traffic car forward to the next free loop point (never backwards). */
+  _recycleStuckCar(car) {
+    const t = car.traffic;
+    if (!t || !t.loop) return;
+    const pts = t.loop.points;
+    for (let skip = 1; skip <= Math.min(5, pts.length - 1); skip++) {
+      const index = (t.index + skip) % pts.length;
+      const p = pts[index];
+      const next = pts[(index + 1) % pts.length];
+      if (!p) continue;
+      if (this.game.collision.isBlockedAt(p.x, p.z, 2.1)) continue;
+      const player = this.game.player;
+      if (player && !player.inVehicle && Math.hypot(player.pos.x - p.x, player.pos.z - p.z) < 10) continue;
+      if ([...this.cars, ...this.game.vehicles].some((v) => v && !v._removed && v !== car && Math.hypot(v.pos.x - p.x, v.pos.z - p.z) < 8)) continue;
+      const heading = Math.atan2(next.x - p.x, next.z - p.z);
+      car.teleport(p.x, p.z, heading);
+      t.index = (index + 1) % pts.length;
+      return;
+    }
+    // Last resort: stop and let the next frame try again; never reverse.
+    car.vf = 0;
+    car.vel.x = 0; car.vel.z = 0;
   }
 
   /** Push apart any traffic cars that end up sharing the same patch of road. */

@@ -1,26 +1,28 @@
-{
-  "name": "sunset-city",
-  "version": "1.2.0",
-  "private": true,
-  "type": "module",
-  "description": "SUNSET CITY — an original 3D neon crime sandbox playable in the browser.",
-  "license": "MIT",
-  "scripts": {
-    "start": "node tools/serve.mjs 5173",
-    "smoke": "node tools/smoke.mjs",
-    "test": "node tools/playtest.mjs",
-    "test:missions": "node tools/mission-test.mjs",
-    "test:interactions": "node tools/e2e-interactions.mjs",
-    "test:combat": "node tools/e2e-combat.mjs",
-    "test:flows": "node tools/final-flows.mjs",
-    "test:heli": "node tools/heli-check.mjs",
-    "test:fixes": "node tools/fixes-test.mjs",
-    "test:mobile": "node tools/mobile-fixes-test.mjs",
-    "test:v12": "node tools/v12-test.mjs",
-    "test:v12:mobile": "node tools/v12-mobile-test.mjs",
-    "test:visual": "node tools/visual.mjs"
-  },
-  "dependencies": {
-    "three": "0.160.0"
-  }
+﻿{
+    "name":  "sunset-city",
+    "version":  "1.3.0",
+    "private":  true,
+    "type":  "module",
+    "description":  "SUNSET CITY - an original 3D neon crime sandbox playable in the browser.",
+    "license":  "MIT",
+    "scripts":  {
+                    "start":  "node tools/serve.mjs 5173",
+                    "smoke":  "node tools/smoke.mjs",
+                    "test":  "node tools/playtest.mjs",
+                    "test:missions":  "node tools/mission-test.mjs",
+                    "test:interactions":  "node tools/e2e-interactions.mjs",
+                    "test:combat":  "node tools/e2e-combat.mjs",
+                    "test:flows":  "node tools/final-flows.mjs",
+                    "test:heli":  "node tools/heli-check.mjs",
+                    "test:fixes":  "node tools/fixes-test.mjs",
+                    "test:mobile":  "node tools/mobile-fixes-test.mjs",
+                    "test:v12":  "node tools/v12-test.mjs",
+                    "test:v12:mobile":  "node tools/v12-mobile-test.mjs",
+                    "test:v13":  "node tools/v13-test.mjs",
+                    "test:v13:mobile":  "node tools/v13-mobile-test.mjs",
+                    "test:visual":  "node tools/visual.mjs"
+                },
+    "dependencies":  {
+                         "three":  "0.160.0"
+                     }
 }

@@ -24,7 +24,7 @@ try {
   await page.goto(BASE, { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => window.__SUNSET_READY__ === true, null, { timeout: 120000 });
   const version = await page.evaluate(() => ({ title: document.getElementById('title-version').textContent, game: window.__SUNSET.version }));
-  check('title screen shows v1.2 version', /v1\.2/.test(version.title) && version.game === '1.2.0', JSON.stringify(version));
+  check('title screen shows a versioned build', /v1\.[23]/.test(version.title) && /^1\.[23]\.0$/.test(version.game), JSON.stringify(version));
   await page.evaluate(() => window.__SUNSET.ui.setLockOverlay(false));
   await page.locator('#btn-new').click();
   await page.waitForFunction(() => window.__SUNSET?.state === 'playing', null, { timeout: 30000 });

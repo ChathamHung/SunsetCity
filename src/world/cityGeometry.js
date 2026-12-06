@@ -32,6 +32,7 @@ import {
   makeBlocks, zoneAt, isParkland, isBeach, rectOverlapsCircle,
 } from './cityData.js';
 import { TAU, clamp } from '../core/utils.js';
+import { isBreakablePropAt } from '../data/breakableProps.js';
 
 // Sign atlas layout (city.js paints the canvas using the same 4x6 grid).
 // Visual pier deck height. PIER.y (0.18) stays the gameplay heightAt value;
@@ -2085,6 +2086,8 @@ export class CityGeo {
   }
 
   streetLight(x, z, dirX, dirZ) {
+    // Selected lights are rebuilt as dynamic, knockable StreetProps.
+    if (isBreakablePropAt('streetLight', x, z)) return;
     const steel = tint(0x3f4247, 1);
     addCylinder(this.b.detail, x, z, 0.14, 7.4, 0.17, 0.1, 6, steel);
     addBox(this.b.detail, x, 0.03, z, 0.55, 0.18, 0.55, steel);
@@ -2098,6 +2101,8 @@ export class CityGeo {
   }
 
   trafficLight(x, z, dirX, dirZ) {
+    // Selected traffic lights are rebuilt as dynamic, knockable StreetProps.
+    if (isBreakablePropAt('trafficLight', x, z)) return;
     const steel = tint(0x33373b, 1);
     addCylinder(this.b.detail, x, z, 0.15, 5.7, 0.15, 0.1, 6, steel);
     const ax = x + dirX * 3.9, az = z + dirZ * 3.9;
